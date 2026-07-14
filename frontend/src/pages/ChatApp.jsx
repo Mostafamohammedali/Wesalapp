@@ -5,6 +5,23 @@ import { LogOut, Search, UserPlus, Send, MessageCircle, Check, X, Users, Bell, A
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 
+function UserAvatar({ user: userData, size = 'w-11 h-11', textSize = 'text-sm' }) {
+  if (userData?.profile_picture) {
+    return (
+      <img
+        src={userData.profile_picture}
+        alt={userData.display_name || userData.username}
+        className={`${size} rounded-full object-cover border border-white/30 shadow-sm flex-shrink-0`}
+      />
+    );
+  }
+  return (
+    <div className={`${size} avatar avatar-gradient ${textSize} flex items-center justify-center`}>
+      {(userData?.display_name || userData?.username || '?').charAt(0).toUpperCase()}
+    </div>
+  );
+}
+
 function ChatApp() {
   const { user, logout } = useAuthStore();
   const { messages, sendMessage, setMessages } = useChatStore();
@@ -440,10 +457,8 @@ function ChatApp() {
                   return (
                     <div key={sUser.id} className="flex items-center justify-between p-2.5 rounded-xl hover:bg-white/30 transition-colors">
                       <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 avatar avatar-gradient text-xs">
-                          {sUser.username.charAt(0).toUpperCase()}
-                        </div>
-                        <span className="text-sm font-medium text-light-800">{sUser.username}</span>
+                        <UserAvatar user={sUser} size="w-9 h-9" textSize="text-xs" />
+                        <span className="text-sm font-medium text-light-800">{sUser.display_name || sUser.username}</span>
                       </div>
                       {isMutual ? (
                         <button
@@ -488,11 +503,9 @@ function ChatApp() {
               {followRequests.map(req => (
                 <div key={req.id} className="flex items-center justify-between p-3 rounded-2xl glass-panel-solid">
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 avatar avatar-gradient text-xs">
-                      {req.requester.username.charAt(0).toUpperCase()}
-                    </div>
+                    <UserAvatar user={req.requester} size="w-9 h-9" textSize="text-xs" />
                     <div>
-                      <div className="text-sm font-medium text-light-800">{req.requester.username}</div>
+                      <div className="text-sm font-medium text-light-800">{req.requester.display_name || req.requester.username}</div>
                       <div className="text-xs text-muted">wants to follow you</div>
                     </div>
                   </div>
@@ -540,12 +553,10 @@ function ChatApp() {
                   onClick={() => handleChatSelect(contact)}
                   className={`sidebar-item flex items-center gap-3 ${activeChat?.id === contact.id ? 'active' : ''}`}
                 >
-                  <div className="w-11 h-11 avatar avatar-gradient text-sm">
-                    {contact.username.charAt(0).toUpperCase()}
-                  </div>
+                  <UserAvatar user={contact} size="w-11 h-11" textSize="text-sm" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-light-800 truncate">{contact.username}</span>
+                      <span className="text-sm font-medium text-light-800 truncate">{contact.display_name || contact.username}</span>
                       {newFriendIds.includes(contact.id) && (
                         <span className="badge badge-success text-[10px]">New</span>
                       )}
@@ -569,7 +580,7 @@ function ChatApp() {
         ${mobileView === 'sidebar' ? 'hidden md:flex' : 'flex'}
       `} style={{ animation: 'panelSlideRight 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both' }}>
         {activeChat ? (
-          <div className={`flex flex-col flex-1 ${chatExiting ? 'chat-exit' : 'chat-enter'}`}>
+          <div className={`flex flex-col h-full overflow-hidden ${chatExiting ? 'chat-exit' : 'chat-enter'}`}>
             {/* Chat Header */}
             <div className="px-4 md:px-6 py-3 flex items-center gap-3 glass-header">
               <button
@@ -585,11 +596,9 @@ function ChatApp() {
               >
                 <ArrowLeft size={20} />
               </button>
-              <div className="w-11 h-11 avatar avatar-gradient text-sm">
-                {activeChat.username.charAt(0).toUpperCase()}
-              </div>
+              <UserAvatar user={activeChat} size="w-11 h-11" textSize="text-sm" />
               <div>
-                <h2 className="text-sm font-bold text-light-800">{activeChat.username}</h2>
+                <h2 className="text-sm font-bold text-light-800">{activeChat.display_name || activeChat.username}</h2>
                 <div className="flex items-center gap-1.5">
                   <div className="w-2 h-2 rounded-full bg-online" />
                   <span className="text-xs text-muted">Online</span>
@@ -624,7 +633,7 @@ function ChatApp() {
                         <div className={`reply-quote mb-3 ${isMe ? 'reply-quote-sent' : 'reply-quote-received'}`}>
                           <div className="reply-quote-author">
                             <span className="reply-quote-icon">↩</span>
-                            الرد على {msg.reply_to.sender.username}
+                            الرد على {msg.reply_to.sender.display_name || msg.reply_to.sender.username}
                           </div>
                           <div className="reply-quote-text">{msg.reply_to.content}</div>
                         </div>
