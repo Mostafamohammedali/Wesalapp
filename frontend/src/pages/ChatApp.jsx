@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuthStore, useChatStore } from '../store';
 import api from '../api';
-import { Search, UserPlus, Send, MessageCircle, Check, X, Users, Bell, ArrowLeft, UserMinus, UserCircle, Paperclip, Mic, Trash2 } from 'lucide-react';
+import { Search, UserPlus, Send, MessageCircle, Check, X, Users, Bell, ArrowLeft, UserMinus, UserCircle, Paperclip, Mic, Trash2, Download, Image, Video, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 
@@ -280,6 +280,8 @@ function ChatApp() {
   const [mobileView, setMobileView] = useState('sidebar');
   const [newMsgIds, setNewMsgIds] = useState(new Set());
   const [highlightedMsgId, setHighlightedMsgId] = useState(null);
+  const [downloadedMedia, setDownloadedMedia] = useState(new Set());
+  const [downloadingMedia, setDownloadingMedia] = useState(new Set());
   const [chatExiting, setChatExiting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -587,6 +589,33 @@ function ChatApp() {
       )
     );
     deleteMessage(msg.id);
+  };
+
+  const handleDownloadMedia = async (msg) => {
+    if (!msg.media_url) return;
+    setDownloadingMedia((prev) => new Set([...prev, msg.id]));
+    try {
+      const res = await fetch(msg.media_url);
+      const blob = await res.blob();
+      const ext = msg.media_type === 'video' ? '.mp4' : msg.media_type === 'audio' ? '.webm' : '.jpg';
+      const filename = `${msg.media_type}_${Date.now()}${ext}`;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(a.href);
+      setDownloadedMedia((prev) => new Set([...prev, msg.id]));
+    } catch {
+      toast.error('Failed to download media');
+    } finally {
+      setDownloadingMedia((prev) => {
+        const next = new Set(prev);
+        next.delete(msg.id);
+        return next;
+      });
+    }
   };
 
   const handleSendMessage = (e) => {
@@ -1149,21 +1178,66 @@ function ChatApp() {
                           )}
                           {msg.media_url && msg.media_type === 'image' && (
                             <div className="mb-2 -mx-1 -mt-1">
-                              <img
-                                src={msg.media_url}
-                                alt="shared"
-                                className="rounded-xl max-w-full max-h-64 object-cover cursor-pointer hover:opacity-90 transition-opacity"
-                                onClick={() => window.open(msg.media_url, '_blank')}
-                              />
+                              {downloadedMedia.has(msg.id) ? (
+                                <img
+                                  src={msg.media_url}
+                                  alt="shared"
+                                  className="rounded-xl max-w-full max-h-64 object-cover"
+                                />
+                              ) : (
+                                <button
+                                  onClick={() => handleDownloadMedia(msg)}
+                                  disabled={downloadingMedia.has(msg.id)}
+                                  className={`w-full rounded-xl border border-dashed flex flex-col items-center justify-center gap-2 py-6 transition-all duration-200 ${
+                                    isMe
+                                      ? 'border-white/30 bg-white/10 hover:bg-white/20'
+                                      : 'border-light-300 bg-light-100/50 hover:bg-light-100'
+                                  }`}
+                                >
+                                  {downloadingMedia.has(msg.id) ? (
+                                    <Loader2 size={24} className="animate-spin text-primary" />
+                                  ) : (
+                                    <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+                                      <Image size={22} className="text-primary" />
+                                    </div>
+                                  )}
+                                  <span className={`text-xs font-medium ${isMe ? 'text-white/70' : 'text-light-500'}`}>
+                                    {downloadingMedia.has(msg.id) ? 'Downloading...' : 'Tap to download image'}
+                                  </span>
+                                </button>
+                              )}
                             </div>
                           )}
                           {msg.media_url && msg.media_type === 'video' && (
                             <div className="mb-2 -mx-1 -mt-1">
-                              <video
-                                src={msg.media_url}
-                                controls
-                                className="rounded-xl max-w-full max-h-64 object-cover"
-                              />
+                              {downloadedMedia.has(msg.id) ? (
+                                <video
+                                  src={msg.media_url}
+                                  controls
+                                  className="rounded-xl max-w-full max-h-64 object-cover"
+                                />
+                              ) : (
+                                <button
+                                  onClick={() => handleDownloadMedia(msg)}
+                                  disabled={downloadingMedia.has(msg.id)}
+                                  className={`w-full rounded-xl border border-dashed flex flex-col items-center justify-center gap-2 py-6 transition-all duration-200 ${
+                                    isMe
+                                      ? 'border-white/30 bg-white/10 hover:bg-white/20'
+                                      : 'border-light-300 bg-light-100/50 hover:bg-light-100'
+                                  }`}
+                                >
+                                  {downloadingMedia.has(msg.id) ? (
+                                    <Loader2 size={24} className="animate-spin text-primary" />
+                                  ) : (
+                                    <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+                                      <Video size={22} className="text-primary" />
+                                    </div>
+                                  )}
+                                  <span className={`text-xs font-medium ${isMe ? 'text-white/70' : 'text-light-500'}`}>
+                                    {downloadingMedia.has(msg.id) ? 'Downloading...' : 'Tap to download video'}
+                                  </span>
+                                </button>
+                              )}
                             </div>
                           )}
                           {msg.media_url && msg.media_type === 'audio' && (
