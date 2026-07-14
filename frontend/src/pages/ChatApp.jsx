@@ -397,10 +397,31 @@ function ChatApp() {
   const isChatBlocked = activeChat && !mutualFollowIds.has(activeChat.id);
 
   return (
-    <div className="flex h-screen relative">
-      {/* Top Search Bar */}
-      <div className="absolute top-0 left-0 right-0 z-50 flex justify-center pt-4 px-4">
-        <div className="relative w-full max-w-md">
+    <div className="flex h-screen">
+      {/* Sidebar */}
+      <div className={`
+        w-full md:w-[380px] lg:w-[400px] flex flex-col glass-sidebar
+        ${mobileView === 'chat' ? 'hidden md:flex' : 'flex'}
+      `} style={{ animation: 'panelSlideLeft 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both' }}>
+        {/* Sidebar Header */}
+        <div className="px-5 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl avatar avatar-gradient flex items-center justify-center">
+              <MessageCircle className="text-white" size={20} />
+            </div>
+            <h1 className="text-lg font-bold text-light-800">WhatsApp Pro</h1>
+          </div>
+          <button
+            onClick={() => navigate('/profile')}
+            className="btn-icon"
+            title="Profile"
+          >
+            <UserCircle size={18} />
+          </button>
+        </div>
+
+        {/* Search */}
+        <div className="px-4 py-3">
           <form onSubmit={handleSearch} className="flex gap-2">
             <div className="relative flex-1">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-light-400" />
@@ -412,13 +433,24 @@ function ChatApp() {
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
-            <button type="submit" className="btn-primary px-4 py-2.5 text-sm">
-              Search
-            </button>
+            {searchResults.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => { setSearchResults([]); setSearchQuery(''); }}
+                className="btn-icon px-4 py-2.5"
+                title="Close"
+              >
+                <X size={16} />
+              </button>
+            ) : (
+              <button type="submit" className="btn-primary px-4 py-2.5 text-sm">
+                Search
+              </button>
+            )}
           </form>
 
           {searchResults.length > 0 && (
-            <div className="absolute top-full left-0 right-0 mt-2 glass-panel-solid p-2 max-h-64 overflow-y-auto animate-slide-up shadow-xl">
+            <div className="mt-3 glass-panel-solid p-2 max-h-64 overflow-y-auto animate-slide-up">
               {searchResults.map(sUser => {
                 const isSentPending = sentRequests.some(r => r.target?.username === sUser.username);
                 const isMutual = mutualFollowIds.has(sUser.id);
@@ -457,29 +489,6 @@ function ChatApp() {
               })}
             </div>
           )}
-        </div>
-      </div>
-
-      {/* Sidebar */}
-      <div className={`
-        w-full md:w-[380px] lg:w-[400px] flex flex-col glass-sidebar
-        ${mobileView === 'chat' ? 'hidden md:flex' : 'flex'}
-      `} style={{ animation: 'panelSlideLeft 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both' }}>
-        {/* Sidebar Header */}
-        <div className="px-5 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl avatar avatar-gradient flex items-center justify-center">
-              <MessageCircle className="text-white" size={20} />
-            </div>
-            <h1 className="text-lg font-bold text-light-800">WhatsApp Pro</h1>
-          </div>
-          <button
-            onClick={() => navigate('/profile')}
-            className="btn-icon"
-            title="Profile"
-          >
-            <UserCircle size={18} />
-          </button>
         </div>
 
         {/* Follow Requests */}
