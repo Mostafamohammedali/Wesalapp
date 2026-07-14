@@ -20,7 +20,9 @@ class User(AbstractUser):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(unique=True)
     is_active = models.BooleanField(default=False) # Requires OTP to activate
-    
+    profile_picture = models.TextField(blank=True, null=True)
+    display_name = models.CharField(max_length=100, blank=True)
+
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['username']
 
