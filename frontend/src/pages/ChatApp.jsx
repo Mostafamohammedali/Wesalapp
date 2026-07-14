@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuthStore, useChatStore } from '../store';
 import api from '../api';
-import { LogOut, Search, UserPlus, Send, MessageCircle, Check, X, Users, Bell, ArrowLeft, UserMinus } from 'lucide-react';
+import { LogOut, Search, UserPlus, Send, MessageCircle, Check, X, Users, Bell, ArrowLeft, UserMinus, UserCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useNavigate } from 'react-router-dom';
 
 function ChatApp() {
   const { user, logout } = useAuthStore();
   const { messages, sendMessage, setMessages } = useChatStore();
+  const navigate = useNavigate();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -393,13 +395,22 @@ function ChatApp() {
             </div>
             <h1 className="text-lg font-bold text-light-800">WhatsApp Pro</h1>
           </div>
-          <button
-            onClick={handleLogout}
-            className="btn-icon"
-            title="Logout"
-          >
-            <LogOut size={18} />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => navigate('/profile')}
+              className="btn-icon"
+              title="Profile"
+            >
+              <UserCircle size={18} />
+            </button>
+            <button
+              onClick={handleLogout}
+              className="btn-icon"
+              title="Logout"
+            >
+              <LogOut size={18} />
+            </button>
+          </div>
         </div>
 
         {/* Search */}
@@ -506,7 +517,7 @@ function ChatApp() {
         )}
 
         {/* Contacts */}
-        <div className="flex-1 overflow-y-auto px-3 py-3">
+        <div className="flex-1 overflow-y-auto sidebar-scroll px-3 py-3">
           <div className="flex items-center gap-2 px-3 py-2 mb-1">
             <Users size={14} className="text-light-400" />
             <span className="label-text">Friends</span>
