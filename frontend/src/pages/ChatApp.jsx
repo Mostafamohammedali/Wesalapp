@@ -267,6 +267,7 @@ function ChatApp() {
   const { user } = useAuthStore();
   const { messages, sendMessage, setMessages, onlineUserIds, deleteMessage } = useChatStore();
   const navigate = useNavigate();
+  const userId = String(user?.user_id || user?.id || '').toLowerCase();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -477,8 +478,8 @@ function ChatApp() {
       }));
       setMessages((prev) => {
         const otherMessages = prev.filter(m =>
-          !(m.sender_id === String(contact.id) && m.receiver_id === String(user?.user_id)) &&
-          !(m.receiver_id === String(contact.id) && m.sender_id === String(user?.user_id))
+          !(String(m.sender_id).toLowerCase() === String(contact.id).toLowerCase() && String(m.receiver_id).toLowerCase() === userId) &&
+          !(String(m.receiver_id).toLowerCase() === String(contact.id).toLowerCase() && String(m.sender_id).toLowerCase() === userId)
         );
         return [...otherMessages, ...newMessages];
       });
@@ -492,7 +493,7 @@ function ChatApp() {
     if (!searchQuery) return;
     try {
       const res = await api.get(`search-users/?q=${searchQuery}`);
-      const filtered = res.data.filter((userItem) => userItem.id !== user?.user_id && userItem.username !== user?.username);
+      const filtered = res.data.filter((userItem) => String(userItem.id).toLowerCase() !== userId && userItem.username !== user?.username);
       setSearchResults(filtered);
     } catch (error) {
       console.error(error);
@@ -866,10 +867,12 @@ function ChatApp() {
     };
   }, []);
 
+  const userId = String(user?.user_id || user?.id || '').toLowerCase();
+
   const chatMessages = [...messages]
     .filter(
-      (m) => (m.sender_id === String(activeChat?.id) && m.receiver_id === String(user?.user_id)) ||
-             (m.receiver_id === String(activeChat?.id) && m.sender_id === String(user?.user_id))
+      (m) => (String(m.sender_id).toLowerCase() === userId && String(m.receiver_id).toLowerCase() === String(activeChat?.id).toLowerCase()) ||
+             (String(m.receiver_id).toLowerCase() === userId && String(m.sender_id).toLowerCase() === String(activeChat?.id).toLowerCase())
     )
     .reduce((acc, msg) => {
       const key = msg.id || `${msg.sender_id}-${msg.receiver_id}-${msg.timestamp}-${msg.message || msg.content}`;
@@ -1148,7 +1151,7 @@ function ChatApp() {
                 </div>
               )}
               {chatMessages.map((msg, idx) => {
-                const isMe = msg.sender_id === String(user?.user_id);
+                const isMe = String(msg.sender_id).toLowerCase() === String(user?.user_id || user?.id).toLowerCase();
                 const msgKey = msg.id || `${msg.sender_id}-${msg.receiver_id}-${msg.timestamp}`;
                 const isNew = newMsgIds.has(msgKey);
                 const isHighlighted = highlightedMsgId === msgKey;
@@ -1178,7 +1181,7 @@ function ChatApp() {
                           )}
                           {msg.media_url && msg.media_type === 'image' && (
                             <div className="mb-2 -mx-1 -mt-1">
-                              {downloadedMedia.has(msg.id) ? (
+                              {isMe || downloadedMedia.has(msg.id) ? (
                                 <img
                                   src={msg.media_url}
                                   alt="shared"
@@ -1188,11 +1191,7 @@ function ChatApp() {
                                 <button
                                   onClick={() => handleDownloadMedia(msg)}
                                   disabled={downloadingMedia.has(msg.id)}
-                                  className={`w-full rounded-xl border border-dashed flex flex-col items-center justify-center gap-2 py-6 transition-all duration-200 ${
-                                    isMe
-                                      ? 'border-white/30 bg-white/10 hover:bg-white/20'
-                                      : 'border-light-300 bg-light-100/50 hover:bg-light-100'
-                                  }`}
+                                  className="w-full rounded-xl border border-dashed border-light-300 bg-light-100/50 hover:bg-light-100 flex flex-col items-center justify-center gap-2 py-6 transition-all duration-200"
                                 >
                                   {downloadingMedia.has(msg.id) ? (
                                     <Loader2 size={24} className="animate-spin text-primary" />
@@ -1201,7 +1200,7 @@ function ChatApp() {
                                       <Image size={22} className="text-primary" />
                                     </div>
                                   )}
-                                  <span className={`text-xs font-medium ${isMe ? 'text-white/70' : 'text-light-500'}`}>
+                                  <span className="text-xs font-medium text-light-500">
                                     {downloadingMedia.has(msg.id) ? 'Downloading...' : 'Tap to download image'}
                                   </span>
                                 </button>
@@ -1210,7 +1209,7 @@ function ChatApp() {
                           )}
                           {msg.media_url && msg.media_type === 'video' && (
                             <div className="mb-2 -mx-1 -mt-1">
-                              {downloadedMedia.has(msg.id) ? (
+                              {isMe || downloadedMedia.has(msg.id) ? (
                                 <video
                                   src={msg.media_url}
                                   controls
@@ -1220,11 +1219,7 @@ function ChatApp() {
                                 <button
                                   onClick={() => handleDownloadMedia(msg)}
                                   disabled={downloadingMedia.has(msg.id)}
-                                  className={`w-full rounded-xl border border-dashed flex flex-col items-center justify-center gap-2 py-6 transition-all duration-200 ${
-                                    isMe
-                                      ? 'border-white/30 bg-white/10 hover:bg-white/20'
-                                      : 'border-light-300 bg-light-100/50 hover:bg-light-100'
-                                  }`}
+                                  className="w-full rounded-xl border border-dashed border-light-300 bg-light-100/50 hover:bg-light-100 flex flex-col items-center justify-center gap-2 py-6 transition-all duration-200"
                                 >
                                   {downloadingMedia.has(msg.id) ? (
                                     <Loader2 size={24} className="animate-spin text-primary" />
@@ -1233,7 +1228,7 @@ function ChatApp() {
                                       <Video size={22} className="text-primary" />
                                     </div>
                                   )}
-                                  <span className={`text-xs font-medium ${isMe ? 'text-white/70' : 'text-light-500'}`}>
+                                  <span className="text-xs font-medium text-light-500">
                                     {downloadingMedia.has(msg.id) ? 'Downloading...' : 'Tap to download video'}
                                   </span>
                                 </button>
