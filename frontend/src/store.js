@@ -111,3 +111,12 @@ export const useChatStore = create((set, get) => ({
     set({ socket: null });
   }
 }));
+
+export const useProfileStore = create((set, get) => ({
+  profiles: {},
+  setProfile: (userId, profileData) => set((state) => ({
+    profiles: { ...state.profiles, [userId]: profileData }
+  })),
+  getProfile: (userId) => get().profiles[userId],
+  clearProfiles: () => set({ profiles: {} }),
+}));
