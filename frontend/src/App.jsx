@@ -8,6 +8,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import OTPVerification from './pages/OTPVerification';
 import ChatApp from './pages/ChatApp';
+import Profile from './pages/Profile';
 
 function SplashScreen({ onDone }) {
   const [progress, setProgress] = useState(0);
@@ -156,6 +157,7 @@ function App() {
         <Route path="/login" element={!token ? <Login /> : <Navigate to="/" replace />} />
         <Route path="/register" element={!token ? <Register /> : <Navigate to="/" replace />} />
         <Route path="/verify-otp" element={!token ? <OTPVerification /> : <Navigate to="/" replace />} />
+        <Route path="/profile" element={token ? <Profile /> : <Navigate to="/login" replace />} />
         <Route path="*" element={token ? <ChatApp /> : <Navigate to="/login" replace />} />
       </Routes>
       </div>
