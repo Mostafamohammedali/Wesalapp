@@ -397,10 +397,72 @@ function ChatApp() {
   const isChatBlocked = activeChat && !mutualFollowIds.has(activeChat.id);
 
   return (
-    <div className="flex h-screen">
+    <div className="flex h-screen relative">
+      {/* Top Search Bar */}
+      <div className="absolute top-0 left-0 right-0 z-50 flex justify-center pt-4 px-4">
+        <div className="relative w-full max-w-md">
+          <form onSubmit={handleSearch} className="flex gap-2">
+            <div className="relative flex-1">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-light-400" />
+              <input
+                type="text"
+                placeholder="Search users..."
+                className="glass-input w-full pl-9 py-2.5 text-sm"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <button type="submit" className="btn-primary px-4 py-2.5 text-sm">
+              Search
+            </button>
+          </form>
+
+          {searchResults.length > 0 && (
+            <div className="absolute top-full left-0 right-0 mt-2 glass-panel-solid p-2 max-h-64 overflow-y-auto animate-slide-up shadow-xl">
+              {searchResults.map(sUser => {
+                const isSentPending = sentRequests.some(r => r.target?.username === sUser.username);
+                const isMutual = mutualFollowIds.has(sUser.id);
+                return (
+                  <div key={sUser.id} className="flex items-center justify-between p-2.5 rounded-xl hover:bg-white/30 transition-colors">
+                    <div className="flex items-center gap-3">
+                      <UserAvatar user={sUser} size="w-9 h-9" textSize="text-xs" />
+                      <span className="text-sm font-medium text-light-800">{sUser.display_name || sUser.username}</span>
+                    </div>
+                    {isMutual ? (
+                      <button
+                        onClick={() => handleUnfollow(sUser.username)}
+                        className="btn-icon w-9 h-9 btn-cancel"
+                        title="Unfollow"
+                      >
+                        <UserMinus size={16} />
+                      </button>
+                    ) : isSentPending ? (
+                      <button
+                        onClick={() => handleCancelFollowRequest(sUser.username)}
+                        className="btn-icon w-9 h-9 btn-cancel"
+                        title="Cancel request"
+                      >
+                        <X size={16} />
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => handleFollow(sUser.username)}
+                        className="btn-icon w-9 h-9"
+                      >
+                        <UserPlus size={16} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* Sidebar */}
       <div className={`
-        w-full md:w-[380px] lg:w-[400px] flex flex-col glass-sidebar
+        w-full md:w-[380px] lg:w-[400px] flex flex-col glass-sidebar pt-20
         ${mobileView === 'chat' ? 'hidden md:flex' : 'flex'}
       `} style={{ animation: 'panelSlideLeft 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both' }}>
         {/* Sidebar Header */}
@@ -418,67 +480,6 @@ function ChatApp() {
           >
             <UserCircle size={18} />
           </button>
-        </div>
-
-        {/* Search */}
-        <div className="px-4 py-3">
-          <form onSubmit={handleSearch} className="flex gap-2">
-            <div className="relative flex-1">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-light-400" />
-              <input
-                type="text"
-                placeholder="Search users..."
-                className="glass-input w-full pl-9 py-2.5 text-sm"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-            <button type="submit" className="btn-primary px-4 py-2.5 text-sm">
-              Search
-            </button>
-          </form>
-
-          {/* Search Results */}
-          {searchResults.length > 0 && (
-            <div className="mt-3 glass-panel-solid p-2 max-h-48 overflow-y-auto animate-slide-up">
-              {searchResults.map(sUser => {
-                  const isSentPending = sentRequests.some(r => r.target?.username === sUser.username);
-                  const isMutual = mutualFollowIds.has(sUser.id);
-                  return (
-                    <div key={sUser.id} className="flex items-center justify-between p-2.5 rounded-xl hover:bg-white/30 transition-colors">
-                      <div className="flex items-center gap-3">
-                        <UserAvatar user={sUser} size="w-9 h-9" textSize="text-xs" />
-                        <span className="text-sm font-medium text-light-800">{sUser.display_name || sUser.username}</span>
-                      </div>
-                      {isMutual ? (
-                        <button
-                          onClick={() => handleUnfollow(sUser.username)}
-                          className="btn-icon w-9 h-9 btn-cancel"
-                          title="Unfollow"
-                        >
-                          <UserMinus size={16} />
-                        </button>
-                      ) : isSentPending ? (
-                        <button
-                          onClick={() => handleCancelFollowRequest(sUser.username)}
-                          className="btn-icon w-9 h-9 btn-cancel"
-                          title="Cancel request"
-                        >
-                          <X size={16} />
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => handleFollow(sUser.username)}
-                          className="btn-icon w-9 h-9"
-                        >
-                          <UserPlus size={16} />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-            </div>
-          )}
         </div>
 
         {/* Follow Requests */}
