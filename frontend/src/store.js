@@ -145,14 +145,11 @@ export const useChatStore = create((set, get) => ({
       socket.send(JSON.stringify({ receiver_id: receiverId, message, reply_to: replyToId }));
     }
   },
-  deleteMessage: async (messageId) => {
-    const token = localStorage.getItem('access_token');
-    const res = await fetch(`http://localhost:8000/api/messages/${messageId}/delete/`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) throw new Error('Failed to delete message');
-    return res.json();
+  deleteMessage: (messageId) => {
+    const { socket } = get();
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: 'delete_message', message_id: messageId }));
+    }
   },
   disconnectSocket: () => {
     const { socket } = get();

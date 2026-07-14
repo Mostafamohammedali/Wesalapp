@@ -64,6 +64,34 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     async def receive(self, text_data):
         data = json.loads(text_data)
+
+        if data.get('type') == 'delete_message':
+            message_id = data.get('message_id')
+            if not message_id:
+                return
+            result = await self.delete_message_by_id(self.user.id, message_id)
+            if result:
+                message_id, sender_id, receiver_id = result
+                await self.channel_layer.group_send(
+                    f"user_{sender_id}",
+                    {
+                        "type": "message_deleted",
+                        "message_id": message_id,
+                        "sender_id": sender_id,
+                        "receiver_id": receiver_id,
+                    }
+                )
+                await self.channel_layer.group_send(
+                    f"user_{receiver_id}",
+                    {
+                        "type": "message_deleted",
+                        "message_id": message_id,
+                        "sender_id": sender_id,
+                        "receiver_id": receiver_id,
+                    }
+                )
+            return
+
         receiver_id = data.get('receiver_id')
         message_content = data.get('message')
         reply_to_id = data.get('reply_to')
@@ -203,3 +231,15 @@ class ChatConsumer(AsyncWebsocketConsumer):
         msg.content = content
         msg.save()
         return msg
+
+    @database_sync_to_async
+    def delete_message_by_id(self, user_id, message_id):
+        try:
+            msg = Message.objects.get(id=message_id)
+        except Message.DoesNotExist:
+            return None
+        if str(msg.sender_id) != str(user_id):
+            return None
+        msg.is_deleted = True
+        msg.save()
+        return (str(msg.id), str(msg.sender_id), str(msg.receiver_id))

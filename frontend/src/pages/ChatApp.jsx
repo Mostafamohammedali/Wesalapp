@@ -164,6 +164,105 @@ function AudioPlayer({ url, isMe }) {
   );
 }
 
+function SwipeableMessage({ children, onSwipeReply }) {
+  const [offsetX, setOffsetX] = useState(0);
+  const [swiping, setSwiping] = useState(false);
+  const startXRef = useRef(0);
+  const isDraggingRef = useRef(false);
+  const containerRef = useRef(null);
+
+  const SWIPE_THRESHOLD = 80;
+
+  const handleStart = (clientX) => {
+    startXRef.current = clientX;
+    isDraggingRef.current = true;
+    setSwiping(true);
+  };
+
+  const handleMove = (clientX) => {
+    if (!isDraggingRef.current) return;
+    const diff = clientX - startXRef.current;
+    if (diff < 0) {
+      setOffsetX(0);
+      return;
+    }
+    const dampened = Math.min(diff * 0.6, 120);
+    setOffsetX(dampened);
+  };
+
+  const handleEnd = () => {
+    isDraggingRef.current = false;
+    setSwiping(false);
+    if (offsetX >= SWIPE_THRESHOLD) {
+      setOffsetX(0);
+      onSwipeReply();
+    } else {
+      setOffsetX(0);
+    }
+  };
+
+  const onTouchStart = (e) => handleStart(e.touches[0].clientX);
+  const onTouchMove = (e) => handleMove(e.touches[0].clientX);
+  const onTouchEnd = () => handleEnd();
+
+  const onMouseDown = (e) => {
+    e.preventDefault();
+    handleStart(e.clientX);
+    const onMouseMove = (ev) => handleMove(ev.clientX);
+    const onMouseUp = () => {
+      handleEnd();
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  };
+
+  const progress = Math.min(offsetX / SWIPE_THRESHOLD, 1);
+  const showReplyIcon = offsetX > 20;
+
+  return (
+    <div
+      ref={containerRef}
+      className="swipeable-container"
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
+      onMouseDown={onMouseDown}
+    >
+      <div className="swipeable-reply-bg" style={{ opacity: progress }}>
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{
+            transform: `scale(${showReplyIcon ? 0.5 + progress * 0.5 : 0})`,
+            opacity: progress,
+            transition: swiping ? 'none' : 'transform 0.2s ease, opacity 0.2s ease',
+          }}
+        >
+          <polyline points="9 14 4 9 9 4" />
+          <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+        </svg>
+      </div>
+      <div
+        className="swipeable-content"
+        style={{
+          transform: `translateX(${offsetX}px)`,
+          transition: swiping ? 'none' : 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function ChatApp() {
   const { user } = useAuthStore();
   const { messages, sendMessage, setMessages, onlineUserIds, deleteMessage } = useChatStore();
@@ -478,20 +577,16 @@ function ChatApp() {
     setReplyTo(null);
   };
 
-  const handleDeleteMessage = async (msg) => {
+  const handleDeleteMessage = (msg) => {
     if (!msg.id || String(msg.id).startsWith('temp_')) return;
-    try {
-      await deleteMessage(msg.id);
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === msg.id
-            ? { ...m, is_deleted: true, message: '', content: '', media_url: null, media_type: null }
-            : m
-        )
-      );
-    } catch {
-      toast.error('Failed to delete message');
-    }
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msg.id
+          ? { ...m, is_deleted: true, message: '', content: '', media_url: null, media_type: null }
+          : m
+      )
+    );
+    deleteMessage(msg.id);
   };
 
   const handleSendMessage = (e) => {
@@ -1034,6 +1129,7 @@ function ChatApp() {
                     className={`flex ${isMe ? 'justify-end' : 'justify-start'} chat-area-enter`}
                     style={{ animationDelay: `${Math.min(idx * 0.02, 0.3)}s` }}
                   >
+                    <SwipeableMessage onSwipeReply={() => handleReplyToMessage(msg)}>
                     <div className={`max-w-[75%] md:max-w-[65%] px-4 py-3 ${isMe ? 'msg-sent' : 'msg-received'} ${isNew ? (isMe ? 'msg-new-sent' : 'msg-new-received') : ''} ${isHighlighted ? 'msg-highlight' : ''}`}>
                       {msg.is_deleted ? (
                         <div className="flex items-center gap-2 py-1">
@@ -1106,6 +1202,7 @@ function ChatApp() {
                         )}
                       </div>
                     </div>
+                    </SwipeableMessage>
                   </div>
                 );
               })}
