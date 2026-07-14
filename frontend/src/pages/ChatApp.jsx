@@ -5,19 +5,23 @@ import { Search, UserPlus, Send, MessageCircle, Check, X, Users, Bell, ArrowLeft
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 
-function UserAvatar({ user: userData, size = 'w-11 h-11', textSize = 'text-sm' }) {
-  if (userData?.profile_picture) {
-    return (
-      <img
-        src={userData.profile_picture}
-        alt={userData.display_name || userData.username}
-        className={`${size} rounded-full object-cover border border-white/30 shadow-sm flex-shrink-0`}
-      />
-    );
-  }
+function UserAvatar({ user: userData, size = 'w-11 h-11', textSize = 'text-sm', isOnline = false }) {
   return (
-    <div className={`${size} avatar avatar-gradient ${textSize} flex items-center justify-center`}>
-      {(userData?.display_name || userData?.username || '?').charAt(0).toUpperCase()}
+    <div className="relative flex-shrink-0">
+      {userData?.profile_picture ? (
+        <img
+          src={userData.profile_picture}
+          alt={userData.display_name || userData.username}
+          className={`${size} rounded-full object-cover border border-white/30 shadow-sm`}
+        />
+      ) : (
+        <div className={`${size} avatar avatar-gradient ${textSize} flex items-center justify-center`}>
+          {(userData?.display_name || userData?.username || '?').charAt(0).toUpperCase()}
+        </div>
+      )}
+      {isOnline && (
+        <div className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-green-500 border-2 border-white" />
+      )}
     </div>
   );
 }
@@ -50,6 +54,7 @@ function ChatApp() {
 
   const messagesEndRef = useRef(null);
   const messagesContainerRef = useRef(null);
+  const textareaRef = useRef(null);
   const prevMsgCountRef = useRef(0);
   const chatSwitchRef = useRef(false);
 
@@ -79,11 +84,14 @@ function ChatApp() {
             return next;
           });
         }, 500);
+        if (activeChat && newMsg.sender_id === String(activeChat.id)) {
+          setLastReadTimestamps((prev) => ({ ...prev, [activeChat.id]: newMsg.timestamp }));
+        }
       }
       scrollToBottom(count > 1);
     }
     prevMsgCountRef.current = count;
-  }, [messages, scrollToBottom]);
+  }, [messages, scrollToBottom, activeChat]);
 
   useEffect(() => {
     if (!user) return;
@@ -335,6 +343,7 @@ function ChatApp() {
     setMessages((prev) => [...prev, newMessage]);
     setMessageInput('');
     setReplyTo(null);
+    if (textareaRef.current) textareaRef.current.style.height = 'auto';
   };
 
   const chatMessages = [...messages]
@@ -378,6 +387,7 @@ function ChatApp() {
 
   const unreadCounts = {};
   uniqueContacts.forEach(contact => {
+    if (activeChat && contact.id === activeChat.id) return;
     const lastRead = lastReadTimestamps[contact.id];
     const count = messages.filter(m =>
       m.sender_id === String(contact.id) &&
@@ -457,7 +467,7 @@ function ChatApp() {
                 return (
                   <div key={sUser.id} className="flex items-center justify-between p-2.5 rounded-xl hover:bg-white/30 transition-colors">
                     <div className="flex items-center gap-3">
-                      <UserAvatar user={sUser} size="w-9 h-9" textSize="text-xs" />
+                      <UserAvatar user={sUser} size="w-9 h-9" textSize="text-xs" isOnline={onlineUserIds.has(String(sUser.id))} />
                       <span className="text-sm font-medium text-light-800">{sUser.display_name || sUser.username}</span>
                     </div>
                     {isMutual ? (
@@ -503,7 +513,7 @@ function ChatApp() {
               {followRequests.map(req => (
                 <div key={req.id} className="flex items-center justify-between p-3 rounded-2xl glass-panel-solid">
                   <div className="flex items-center gap-3">
-                    <UserAvatar user={req.requester} size="w-9 h-9" textSize="text-xs" />
+                    <UserAvatar user={req.requester} size="w-9 h-9" textSize="text-xs" isOnline={onlineUserIds.has(String(req.requester.id))} />
                     <div>
                       <div className="text-sm font-medium text-light-800">{req.requester.display_name || req.requester.username}</div>
                       <div className="text-xs text-muted">wants to follow you</div>
@@ -553,7 +563,7 @@ function ChatApp() {
                   onClick={() => handleChatSelect(contact)}
                   className={`sidebar-item flex items-center gap-3 ${activeChat?.id === contact.id ? 'active' : ''}`}
                 >
-                  <UserAvatar user={contact} size="w-11 h-11" textSize="text-sm" />
+                  <UserAvatar user={contact} size="w-11 h-11" textSize="text-sm" isOnline={onlineUserIds.has(String(contact.id))} />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-medium text-light-800 truncate">{contact.display_name || contact.username}</span>
@@ -567,7 +577,6 @@ function ChatApp() {
                       {unreadCounts[contact.id]}
                     </span>
                   )}
-                  <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${onlineUserIds.has(String(contact.id)) ? 'bg-online' : 'bg-gray-300'}`} />
                 </div>
               ))}
             </div>
@@ -597,13 +606,10 @@ function ChatApp() {
               >
                 <ArrowLeft size={20} />
               </button>
-              <UserAvatar user={activeChat} size="w-11 h-11" textSize="text-sm" />
+              <UserAvatar user={activeChat} size="w-11 h-11" textSize="text-sm" isOnline={onlineUserIds.has(String(activeChat.id))} />
               <div>
                 <h2 className="text-sm font-bold text-light-800">{activeChat.display_name || activeChat.username}</h2>
-                <div className="flex items-center gap-1.5">
-                  <div className={`w-2 h-2 rounded-full ${onlineUserIds.has(String(activeChat.id)) ? 'bg-online' : 'bg-gray-400'}`} />
-                  <span className="text-xs text-muted">{onlineUserIds.has(String(activeChat.id)) ? 'Online' : 'Offline'}</span>
-                </div>
+                <span className="text-xs text-muted">{onlineUserIds.has(String(activeChat.id)) ? 'Online' : 'Offline'}</span>
               </div>
             </div>
 
@@ -686,14 +692,25 @@ function ChatApp() {
                   </div>
                 </div>
               )}
-              <form onSubmit={handleSendMessage} className="flex gap-3 items-center">
-                <input
-                  type="text"
-                  className="glass-input flex-1 text-sm"
+              <form onSubmit={handleSendMessage} className="flex gap-3 items-end">
+                <textarea
+                  ref={textareaRef}
+                  className="glass-input flex-1 text-sm resize-none"
                   placeholder={isChatBlocked ? "Cannot send messages..." : "Type a message..."}
                   value={messageInput}
-                  onChange={(e) => setMessageInput(e.target.value)}
+                  onChange={(e) => {
+                    setMessageInput(e.target.value);
+                    e.target.style.height = 'auto';
+                    e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSendMessage(e);
+                    }
+                  }}
                   disabled={isChatBlocked}
+                  rows={1}
                   autoFocus
                 />
                 <button
