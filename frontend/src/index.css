@@ -13,8 +13,14 @@
     color: #1e293b;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
     min-height: 100vh;
+    overflow: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  #root {
+    height: 100vh;
+    overflow: hidden;
   }
 
   ::selection {
@@ -118,6 +124,21 @@
     box-shadow:
       var(--glass-inset),
       0 4px 12px rgba(31, 38, 135, 0.06);
+  }
+
+  textarea.glass-input {
+    max-height: 120px;
+    overflow-y: auto;
+    line-height: 1.5;
+  }
+
+  textarea.glass-input::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  textarea.glass-input::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.3);
+    border-radius: 10px;
   }
 
   /* ── Buttons ─────────────────────────────── */
@@ -285,6 +306,8 @@
       0 4px 16px rgba(59, 130, 246, 0.15),
       inset 0 1px 0 rgba(255, 255, 255, 0.2);
     animation: msg-slide-in-right 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+    word-break: break-word;
+    overflow-wrap: break-word;
   }
 
   .msg-received {
@@ -298,6 +321,8 @@
       0 2px 12px rgba(31, 38, 135, 0.06),
       var(--glass-inset);
     animation: msg-slide-in-left 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+    word-break: break-word;
+    overflow-wrap: break-word;
   }
 
   /* ── Reply ───────────────────────────────── */
@@ -581,21 +606,25 @@
 }
 
 /* Smooth scroll */
-.messages-scroll {
+.messages-scroll,
+.sidebar-scroll {
   scroll-behavior: smooth;
   overscroll-behavior-y: contain;
 }
 
-.messages-scroll::-webkit-scrollbar {
+.messages-scroll::-webkit-scrollbar,
+.sidebar-scroll::-webkit-scrollbar {
   width: 5px;
 }
 
-.messages-scroll::-webkit-scrollbar-thumb {
+.messages-scroll::-webkit-scrollbar-thumb,
+.sidebar-scroll::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.25);
   border-radius: 10px;
 }
 
-.messages-scroll:hover::-webkit-scrollbar-thumb {
+.messages-scroll:hover::-webkit-scrollbar-thumb,
+.sidebar-scroll:hover::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.4);
 }
 
@@ -719,4 +748,112 @@
     opacity: 1;
     transform: translateX(0);
   }
+}
+
+@keyframes chatContentEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes chatContentExit {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.98);
+    filter: blur(4px);
+  }
+}
+
+.chat-enter {
+  animation: chatContentEnter 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.chat-exit {
+  animation: chatContentExit 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ═══════════════════════════════════════════════
+   PROFILE PAGE ANIMATIONS
+   ═══════════════════════════════════════════════ */
+
+@keyframes profileSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-32px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes profileSlideOut {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-32px) scale(0.97);
+  }
+}
+
+@keyframes profileFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes avatarGlow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(59, 130, 246, 0);
+  }
+  50% {
+    box-shadow: 0 0 20px 6px rgba(59, 130, 246, 0.2);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(59, 130, 246, 0);
+  }
+}
+
+@keyframes avatarRing {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.profile-enter {
+  animation: profileSlideIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.profile-exit {
+  animation: profileSlideOut 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.profile-fade-up {
+  animation: profileFadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.profile-avatar-glow {
+  animation: avatarGlow 2s ease-in-out 0.6s 1;
 }
