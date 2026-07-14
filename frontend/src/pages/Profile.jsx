@@ -203,24 +203,30 @@ function Profile() {
 
         {/* Avatar Section */}
         <div className="flex flex-col items-center mb-6">
-          <div className="relative mb-4">
-            <div className="absolute -inset-1 rounded-full bg-gradient-to-br from-blue-500/20 to-purple-500/20 blur-lg profile-avatar-glow" />
+          <div className="relative mb-4 group">
+            <div className="absolute -inset-1.5 rounded-full bg-gradient-to-br from-blue-500/25 to-purple-500/25 blur-xl profile-avatar-glow" />
             {currentImage ? (
               <img
                 src={currentImage}
                 alt="Profile"
-                className="relative w-28 h-28 rounded-full object-cover border-[3px] border-white/50 shadow-xl"
+                className="relative w-32 h-32 rounded-full object-cover border-[3px] border-white/60 shadow-2xl"
               />
             ) : (
-              <div className="relative w-28 h-28 rounded-full avatar avatar-gradient flex items-center justify-center text-4xl shadow-xl border-[3px] border-white/50">
+              <div className="relative w-32 h-32 rounded-full avatar avatar-gradient flex items-center justify-center text-5xl shadow-2xl border-[3px] border-white/60">
                 {user?.username?.charAt(0).toUpperCase()}
               </div>
             )}
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="absolute bottom-1 right-1 w-9 h-9 rounded-full btn-primary flex items-center justify-center shadow-lg hover:scale-110 transition-transform duration-200"
+              className="absolute inset-0 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 cursor-pointer"
             >
-              <Camera size={16} />
+              <div className="absolute inset-0 rounded-full bg-black/30 backdrop-blur-sm" />
+              <div className="relative z-10 flex flex-col items-center gap-1">
+                <div className="w-11 h-11 rounded-full bg-white/90 backdrop-blur-md flex items-center justify-center shadow-lg border border-white/40">
+                  <Camera size={20} className="text-blue-600" />
+                </div>
+                <span className="text-[11px] font-semibold text-white drop-shadow-md">Change Photo</span>
+              </div>
             </button>
             <input
               ref={fileInputRef}
@@ -236,16 +242,16 @@ function Profile() {
               <button
                 onClick={handleSavePicture}
                 disabled={saving}
-                className="btn-primary px-5 py-2 text-sm flex items-center gap-2 rounded-xl"
+                className="btn-primary px-6 py-2.5 text-sm flex items-center gap-2 rounded-xl"
               >
-                <Check size={14} />
-                {saving ? 'Saving...' : 'Save'}
+                <Check size={15} />
+                {saving ? 'Saving...' : 'Confirm'}
               </button>
               <button
                 onClick={() => setPreviewImage(null)}
-                className="btn-ghost px-5 py-2 text-sm flex items-center gap-2 rounded-xl"
+                className="btn-ghost px-6 py-2.5 text-sm flex items-center gap-2 rounded-xl"
               >
-                <X size={14} />
+                <X size={15} />
                 Cancel
               </button>
             </div>
@@ -254,7 +260,7 @@ function Profile() {
           {profilePicture && !previewImage && (
             <button
               onClick={handleDeletePicture}
-              className="mt-2 px-4 py-1.5 text-xs font-medium text-red-500 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all duration-200 flex items-center gap-1.5"
+              className="mt-3 px-5 py-2 text-xs font-medium text-red-500 hover:text-white hover:bg-red-500 border border-red-200 hover:border-red-500 rounded-xl transition-all duration-300 flex items-center gap-1.5"
             >
               <Trash2 size={13} />
               Remove photo
