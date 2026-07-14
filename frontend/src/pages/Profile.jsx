@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Camera, Trash2, Save, User } from 'lucide-react';
+import { ArrowLeft, Camera, Trash2, Save, User, LogOut } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api';
-import { useAuthStore } from '../store';
+import { useAuthStore, useChatStore } from '../store';
 
 function Profile() {
   const navigate = useNavigate();
-  const { user } = useAuthStore();
+  const { user, logout } = useAuthStore();
+  const { setMessages, disconnectSocket } = useChatStore();
   const [displayName, setDisplayName] = useState('');
   const [profilePicture, setProfilePicture] = useState(null);
   const [previewImage, setPreviewImage] = useState(null);
@@ -90,6 +91,12 @@ function Profile() {
   };
 
   const currentImage = previewImage || profilePicture;
+
+  const handleLogout = () => {
+    setMessages([]);
+    disconnectSocket();
+    logout();
+  };
 
   if (loading) {
     return (
@@ -194,6 +201,16 @@ function Profile() {
               <User size={16} className="text-light-400" />
               {user?.username}
             </div>
+          </div>
+
+          <div className="mt-8">
+            <button
+              onClick={handleLogout}
+              className="btn-cancel w-full px-5 py-2.5 text-sm flex items-center justify-center gap-2"
+            >
+              <LogOut size={16} />
+              Logout
+            </button>
           </div>
         </div>
       </div>

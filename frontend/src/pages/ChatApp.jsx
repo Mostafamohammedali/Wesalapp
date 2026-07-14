@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuthStore, useChatStore } from '../store';
 import api from '../api';
-import { LogOut, Search, UserPlus, Send, MessageCircle, Check, X, Users, Bell, ArrowLeft, UserMinus, UserCircle } from 'lucide-react';
+import { Search, UserPlus, Send, MessageCircle, Check, X, Users, Bell, ArrowLeft, UserMinus, UserCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 
@@ -23,7 +23,7 @@ function UserAvatar({ user: userData, size = 'w-11 h-11', textSize = 'text-sm' }
 }
 
 function ChatApp() {
-  const { user, logout } = useAuthStore();
+  const { user } = useAuthStore();
   const { messages, sendMessage, setMessages } = useChatStore();
   const navigate = useNavigate();
 
@@ -51,6 +51,7 @@ function ChatApp() {
   const messagesEndRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const prevMsgCountRef = useRef(0);
+  const chatSwitchRef = useRef(false);
 
   const scrollToBottom = useCallback((smooth = true) => {
     requestAnimationFrame(() => {
@@ -63,7 +64,10 @@ function ChatApp() {
 
   useEffect(() => {
     const count = messages.length;
-    if (count > prevMsgCountRef.current) {
+    if (chatSwitchRef.current) {
+      chatSwitchRef.current = false;
+      scrollToBottom(false);
+    } else if (count > prevMsgCountRef.current) {
       const newMsg = messages[messages.length - 1];
       if (newMsg) {
         const msgKey = newMsg.id || `${newMsg.sender_id}-${newMsg.timestamp}`;
@@ -283,18 +287,13 @@ function ChatApp() {
   };
 
   const handleChatSelect = (contact) => {
+    chatSwitchRef.current = true;
     setActiveChat(contact);
     setReplyTo(null);
     setNewFriendIds((prev) => prev.filter((id) => id !== contact.id));
     setLastReadTimestamps((prev) => ({ ...prev, [contact.id]: new Date().toISOString() }));
     setMobileView('chat');
     fetchMessagesForChat(contact);
-  };
-
-  const handleLogout = () => {
-    setMessages([]);
-    setActiveChat(null);
-    logout();
   };
 
   const handleReplyToMessage = (msg) => {
@@ -412,22 +411,13 @@ function ChatApp() {
             </div>
             <h1 className="text-lg font-bold text-light-800">WhatsApp Pro</h1>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => navigate('/profile')}
-              className="btn-icon"
-              title="Profile"
-            >
-              <UserCircle size={18} />
-            </button>
-            <button
-              onClick={handleLogout}
-              className="btn-icon"
-              title="Logout"
-            >
-              <LogOut size={18} />
-            </button>
-          </div>
+          <button
+            onClick={() => navigate('/profile')}
+            className="btn-icon"
+            title="Profile"
+          >
+            <UserCircle size={18} />
+          </button>
         </div>
 
         {/* Search */}
@@ -576,7 +566,7 @@ function ChatApp() {
 
       {/* Chat Area */}
       <div className={`
-        flex-1 flex flex-col
+        flex-1 flex flex-col overflow-hidden
         ${mobileView === 'sidebar' ? 'hidden md:flex' : 'flex'}
       `} style={{ animation: 'panelSlideRight 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both' }}>
         {activeChat ? (
