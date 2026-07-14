@@ -1,0 +1,336 @@
+import random
+import threading
+from rest_framework import viewsets, status, generics, mixins
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from django.contrib.auth import get_user_model
+from django.core.mail import send_mail
+from django.conf import settings
+from django.db.models import Q
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
+from .models import ReservedUsername, OTPVerification, PendingRegistration, Follow, FollowRequest, Message, Story
+from .serializers import (
+    UserSerializer, RegisterSerializer, OTPSerializer,
+    FollowSerializer, FollowRequestSerializer, MessageSerializer, StorySerializer
+)
+
+User = get_user_model()
+
+class RegisterView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        print("REGISTER DATA:", request.data)
+        serializer = RegisterSerializer(data=request.data)
+        if serializer.is_valid():
+            username = serializer.validated_data['username']
+            email = serializer.validated_data['email']
+            password = serializer.validated_data['password']
+
+            if ReservedUsername.objects.filter(username=username).exists():
+                return Response({"error": "Username is already taken or reserved forever."}, status=status.HTTP_400_BAD_REQUEST)
+
+            if User.objects.filter(email=email).exists():
+                return Response({"error": "An account with this email already exists."}, status=status.HTTP_400_BAD_REQUEST)
+
+            otp_code = str(random.randint(100000, 999999))
+
+            PendingRegistration.objects.update_or_create(
+                email=email,
+                defaults={
+                    'username': username,
+                    'password_hash': password,
+                    'otp_code': otp_code,
+                }
+            )
+
+            print(f"\n{'='*40}")
+            print(f"  OTP for {email}: {otp_code}")
+            print(f"{'='*40}\n")
+
+            def send_otp_email():
+                try:
+                    send_mail(
+                        'Your Verification Code',
+                        f'Your OTP code is {otp_code}',
+                        settings.DEFAULT_FROM_EMAIL,
+                        [email],
+                        fail_silently=True,
+                    )
+                except Exception as e:
+                    print(f"  Email send failed: {e}")
+
+            threading.Thread(target=send_otp_email, daemon=True).start()
+
+            return Response({"message": "Please check your email for the verification code."}, status=status.HTTP_200_OK)
+        print("REGISTER ERRORS:", serializer.errors)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class VerifyOTPView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        print("VERIFY OTP DATA:", request.data)
+        serializer = OTPSerializer(data=request.data)
+        if serializer.is_valid():
+            email = serializer.validated_data['email']
+            otp_code = serializer.validated_data['otp_code']
+            try:
+                pending = PendingRegistration.objects.get(email=email, otp_code=otp_code)
+                if not pending.is_valid():
+                    pending.delete()
+                    return Response({"error": "Verification code expired. Please register again."}, status=status.HTTP_400_BAD_REQUEST)
+
+                user = User.objects.create_user(
+                    username=pending.username,
+                    email=pending.email,
+                    password=pending.password_hash,
+                    is_active=True,
+                )
+                pending.delete()
+                return Response({"message": "Account verified successfully."}, status=status.HTTP_200_OK)
+            except PendingRegistration.DoesNotExist:
+                print(f"VERIFY OTP FAILED: email={email} not found or wrong OTP")
+                print(f"  Pending registrations: {list(PendingRegistration.objects.values('email', 'otp_code'))}")
+                return Response({"error": "Invalid email or verification code."}, status=status.HTTP_400_BAD_REQUEST)
+        print("VERIFY OTP SERIALIZER ERRORS:", serializer.errors)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class FollowViewSet(viewsets.ModelViewSet):
+    permission_classes = [IsAuthenticated]
+    serializer_class = FollowSerializer
+
+    def get_queryset(self):
+        user = self.request.user
+        return Follow.objects.filter(Q(follower=user) | Q(following=user))
+
+    def create(self, request, *args, **kwargs):
+        following_username = request.data.get('username')
+        try:
+            following_user = User.objects.get(username=following_username)
+            if following_user == request.user:
+                return Response({"error": "Cannot follow yourself."}, status=status.HTTP_400_BAD_REQUEST)
+
+            # If a follow request already exists and is pending, do nothing.
+            request_obj, created = FollowRequest.objects.get_or_create(
+                requester=request.user,
+                target=following_user,
+                defaults={'status': FollowRequest.STATUS_PENDING}
+            )
+
+            if not created and request_obj.status == FollowRequest.STATUS_PENDING:
+                return Response({"message": "Follow request already sent."}, status=status.HTTP_200_OK)
+
+            if request_obj.status == FollowRequest.STATUS_ACCEPTED:
+                # If accepted, create a follow relationship if not already exists.
+                follow, follow_created = Follow.objects.get_or_create(
+                    follower=request.user,
+                    following=following_user
+                )
+                if follow_created:
+                    return Response(FollowSerializer(follow).data, status=status.HTTP_201_CREATED)
+                return Response({"message": "Already following."}, status=status.HTTP_200_OK)
+
+            # Notify target user via WebSocket
+            channel_layer = get_channel_layer()
+            async_to_sync(channel_layer.group_send)(
+                f"user_{following_user.id}",
+                {
+                    "type": "new_follow_request",
+                    "requester_id": str(request.user.id),
+                    "requester_username": request.user.username,
+                }
+            )
+
+            return Response({"message": "Follow request sent."}, status=status.HTTP_201_CREATED)
+        except User.DoesNotExist:
+            return Response({"error": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    @action(detail=False, methods=['post'], url_path='cancel')
+    def cancel_request(self, request):
+        username = request.data.get('username')
+        if not username:
+            return Response({"error": "Username is required."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            target_user = User.objects.get(username=username)
+        except User.DoesNotExist:
+            return Response({"error": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        deleted_count, _ = FollowRequest.objects.filter(
+            requester=request.user,
+            target=target_user,
+            status=FollowRequest.STATUS_PENDING
+        ).delete()
+
+        if deleted_count == 0:
+            return Response({"error": "No pending request found."}, status=status.HTTP_404_NOT_FOUND)
+
+        channel_layer = get_channel_layer()
+        async_to_sync(channel_layer.group_send)(
+            f"user_{target_user.id}",
+            {
+                "type": "follow_request_cancelled",
+                "requester_username": request.user.username,
+            }
+        )
+        return Response({"message": "Follow request cancelled."}, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['post'], url_path='unfollow')
+    def unfollow_user(self, request):
+        username = request.data.get('username')
+        if not username:
+            return Response({"error": "Username is required."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            target_user = User.objects.get(username=username)
+        except User.DoesNotExist:
+            return Response({"error": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        Follow.objects.filter(follower=request.user, following=target_user).delete()
+        Follow.objects.filter(follower=target_user, following=request.user).delete()
+        FollowRequest.objects.filter(
+            Q(requester=request.user, target=target_user) |
+            Q(requester=target_user, target=request.user)
+        ).delete()
+
+        channel_layer = get_channel_layer()
+        async_to_sync(channel_layer.group_send)(
+            f"user_{target_user.id}",
+            {
+                "type": "unfollowed",
+                "unfollower_username": request.user.username,
+            }
+        )
+        return Response({"message": "Unfollowed."}, status=status.HTTP_200_OK)
+
+class FollowRequestViewSet(mixins.ListModelMixin,
+                           mixins.UpdateModelMixin,
+                           viewsets.GenericViewSet):
+    permission_classes = [IsAuthenticated]
+    serializer_class = FollowRequestSerializer
+    queryset = FollowRequest.objects.all()
+
+    def get_queryset(self):
+        request_type = self.request.query_params.get('type')
+        if request_type == 'sent':
+            return FollowRequest.objects.filter(requester=self.request.user, status=FollowRequest.STATUS_PENDING)
+        return FollowRequest.objects.filter(target=self.request.user, status=FollowRequest.STATUS_PENDING)
+
+    def update(self, request, *args, **kwargs):
+        return self.partial_update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        action = request.data.get('action')
+        follow_request = self.get_object()
+
+        if action == 'accept':
+            follow_request.status = FollowRequest.STATUS_ACCEPTED
+            follow_request.save()
+            Follow.objects.get_or_create(
+                follower=follow_request.requester,
+                following=follow_request.target
+            )
+            Follow.objects.get_or_create(
+                follower=follow_request.target,
+                following=follow_request.requester
+            )
+
+            # Notify requester if they are connected via websocket
+            channel_layer = get_channel_layer()
+            async_to_sync(channel_layer.group_send)(
+                f"user_{follow_request.requester.id}",
+                {
+                    "type": "follow_request_accepted",
+                    "friend_id": str(follow_request.target.id),
+                    "friend_username": follow_request.target.username,
+                }
+            )
+            return Response(FollowRequestSerializer(follow_request).data)
+
+        if action == 'cancel':
+            target_user = follow_request.target
+            follow_request.delete()
+            channel_layer = get_channel_layer()
+            async_to_sync(channel_layer.group_send)(
+                f"user_{target_user.id}",
+                {
+                    "type": "follow_request_cancelled",
+                    "requester_username": self.request.user.username,
+                }
+            )
+            return Response({"message": "Follow request canceled."}, status=status.HTTP_200_OK)
+
+        return Response({"error": "Invalid action."}, status=status.HTTP_400_BAD_REQUEST)
+
+class MessageViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [IsAuthenticated]
+    serializer_class = MessageSerializer
+
+    def get_queryset(self):
+        user = self.request.user
+        contact_id = self.request.query_params.get('contact')
+        queryset = Message.objects.filter(Q(sender=user) | Q(receiver=user)).order_by('timestamp')
+        if contact_id:
+            queryset = queryset.filter(
+                (Q(sender=user) & Q(receiver_id=contact_id)) |
+                (Q(sender_id=contact_id) & Q(receiver=user))
+            )
+        return queryset
+
+class StoryViewSet(viewsets.ModelViewSet):
+    permission_classes = [IsAuthenticated]
+    serializer_class = StorySerializer
+
+    def get_queryset(self):
+        user = self.request.user
+        # Get stories from users I follow who also follow me (mutuals)
+        following = Follow.objects.filter(follower=user).values_list('following', flat=True)
+        followers = Follow.objects.filter(following=user).values_list('follower', flat=True)
+        mutuals = set(following).intersection(set(followers))
+        mutuals.add(user.id) # Show own stories too
+        
+        from django.utils.timezone import now
+        return Story.objects.filter(user_id__in=mutuals, expires_at__gt=now())
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+class SearchUserView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = UserSerializer
+
+    def get_queryset(self):
+        query = self.request.query_params.get('q', '')
+        if not self.request.user or not self.request.user.is_authenticated:
+            return User.objects.none()
+        if query:
+            return User.objects.filter(
+                username__icontains=query,
+                is_active=True
+            ).exclude(
+                id=self.request.user.id
+            ).exclude(
+                username=self.request.user.username
+            )
+        return User.objects.none()
+
+class CheckAvailabilityView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        username = request.query_params.get('username', '').strip()
+        email = request.query_params.get('email', '').strip()
+        result = {}
+        if username:
+            result['username'] = {
+                'available': not ReservedUsername.objects.filter(username=username).exists() and len(username) >= 3,
+                'reserved': ReservedUsername.objects.filter(username=username).exists(),
+            }
+        if email:
+            result['email'] = {
+                'available': not User.objects.filter(email=email).exists(),
+                'exists': User.objects.filter(email=email).exists(),
+            }
+        return Response(result)
