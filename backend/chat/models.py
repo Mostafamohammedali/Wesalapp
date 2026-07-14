@@ -82,11 +82,16 @@ class Message(models.Model):
     sender = models.ForeignKey(User, related_name='sent_messages', on_delete=models.CASCADE)
     receiver = models.ForeignKey(User, related_name='received_messages', on_delete=models.CASCADE)
     reply_to = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, related_name='replies')
-    encrypted_content = models.BinaryField()
+    encrypted_content = models.BinaryField(default=b'')
+    media_url = models.URLField(blank=True, null=True)
+    media_type = models.CharField(max_length=20, blank=True, null=True)
+    is_deleted = models.BooleanField(default=False)
     timestamp = models.DateTimeField(auto_now_add=True)
 
     @property
     def content(self):
+        if not self.encrypted_content:
+            return ''
         return fernet.decrypt(self.encrypted_content).decode('utf-8')
 
     @content.setter

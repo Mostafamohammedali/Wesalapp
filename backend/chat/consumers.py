@@ -2,9 +2,12 @@ import json
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
 from django.contrib.auth import get_user_model
-from .models import Message, Follow
+from .models import Message, Follow, FollowRequest
 
 User = get_user_model()
+
+online_users = set()
+
 
 class ChatConsumer(AsyncWebsocketConsumer):
     async def connect(self):
@@ -12,7 +15,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         if not self.user.is_authenticated:
             await self.close()
             return
-        
+
         self.room_group_name = f"user_{self.user.id}"
         await self.channel_layer.group_add(
             self.room_group_name,
@@ -20,12 +23,44 @@ class ChatConsumer(AsyncWebsocketConsumer):
         )
         await self.accept()
 
+        online_users.add(self.user.id)
+
+        mutual_ids = await self.get_mutual_follower_ids(self.user.id)
+        for uid in mutual_ids:
+            await self.channel_layer.group_send(
+                f"user_{uid}",
+                {
+                    "type": "user_online",
+                    "user_id": str(self.user.id),
+                    "username": self.user.username,
+                }
+            )
+
+        await self.send(text_data=json.dumps({
+            "type": "online_users",
+            "user_ids": [str(uid) for uid in mutual_ids if uid in online_users],
+        }))
+
     async def disconnect(self, close_code):
         if hasattr(self, 'room_group_name'):
             await self.channel_layer.group_discard(
                 self.room_group_name,
                 self.channel_name
             )
+
+        if hasattr(self, 'user') and self.user.is_authenticated:
+            online_users.discard(self.user.id)
+
+            mutual_ids = await self.get_mutual_follower_ids(self.user.id)
+            for uid in mutual_ids:
+                await self.channel_layer.group_send(
+                    f"user_{uid}",
+                    {
+                        "type": "user_offline",
+                        "user_id": str(self.user.id),
+                        "username": self.user.username,
+                    }
+                )
 
     async def receive(self, text_data):
         data = json.loads(text_data)
@@ -55,7 +90,6 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 "content": message.reply_to.content,
             }
 
-        # Send to receiver
         await self.channel_layer.group_send(
             f"user_{receiver_id}",
             {
@@ -63,7 +97,6 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 "id": str(message.id),
                 "message": message_content,
                 "sender_username": self.user.username,
-                "sender_display_name": self.user.display_name or self.user.username,
                 "sender_id": str(self.user.id),
                 "receiver_id": str(receiver_id),
                 "timestamp": str(message.timestamp),
@@ -71,13 +104,11 @@ class ChatConsumer(AsyncWebsocketConsumer):
             }
         )
 
-        # Send back to sender
         await self.send(text_data=json.dumps({
             "type": "new_message",
             "id": str(message.id),
             "message": message_content,
             "sender_username": self.user.username,
-            "sender_display_name": self.user.display_name or self.user.username,
             "sender_id": str(self.user.id),
             "receiver_id": str(receiver_id),
             "timestamp": str(message.timestamp),
@@ -90,7 +121,6 @@ class ChatConsumer(AsyncWebsocketConsumer):
             "id": event.get("id"),
             "message": event["message"],
             "sender_username": event["sender_username"],
-            "sender_display_name": event.get("sender_display_name", event["sender_username"]),
             "sender_id": event["sender_id"],
             "receiver_id": event.get("receiver_id"),
             "timestamp": event["timestamp"],
@@ -123,6 +153,37 @@ class ChatConsumer(AsyncWebsocketConsumer):
             "unfollower_username": event["unfollower_username"],
         }))
 
+    async def user_online(self, event):
+        await self.send(text_data=json.dumps({
+            "type": "user_online",
+            "user_id": event["user_id"],
+            "username": event["username"],
+        }))
+
+    async def user_offline(self, event):
+        await self.send(text_data=json.dumps({
+            "type": "user_offline",
+            "user_id": event["user_id"],
+            "username": event["username"],
+        }))
+
+    async def message_deleted(self, event):
+        await self.send(text_data=json.dumps({
+            "type": "message_deleted",
+            "message_id": event["message_id"],
+            "sender_id": event["sender_id"],
+            "receiver_id": event["receiver_id"],
+        }))
+
+    @database_sync_to_async
+    def get_mutual_follower_ids(self, user_id):
+        following_ids = Follow.objects.filter(follower_id=user_id).values_list('following_id', flat=True)
+        mutual_ids = Follow.objects.filter(
+            follower_id__in=following_ids,
+            following_id=user_id
+        ).values_list('follower_id', flat=True)
+        return list(mutual_ids)
+
     @database_sync_to_async
     def check_mutual_follow(self, user1_id, user2_id):
         user1_follows_user2 = Follow.objects.filter(follower_id=user1_id, following_id=user2_id).exists()
@@ -139,6 +200,6 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 msg.reply_to = Message.objects.get(id=reply_to_id)
             except Message.DoesNotExist:
                 msg.reply_to = None
-        msg.content = content # Uses setter to encrypt
+        msg.content = content
         msg.save()
         return msg

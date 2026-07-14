@@ -72,6 +72,7 @@ const dedupeMessages = (messages) => {
 export const useChatStore = create((set, get) => ({
   socket: null,
   messages: [],
+  onlineUserIds: new Set(),
   connectSocket: (token) => {
     const ws = new WebSocket(`ws://localhost:8000/ws/chat/?token=${token}`);
     ws.onmessage = (event) => {
@@ -79,6 +80,28 @@ export const useChatStore = create((set, get) => ({
       if (data.type === 'new_message' || data.message) {
         set((state) => ({ messages: dedupeMessages([...state.messages, data]) }));
         window.dispatchEvent(new CustomEvent('new_chat_message', { detail: data }));
+        if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+          const senderName = data.sender_username || 'Unknown';
+          const msgText = (data.message || '').substring(0, 100);
+          try {
+            new Notification(senderName, {
+              body: msgText,
+              icon: '/favicon.ico',
+              tag: `chat-${data.sender_id}`,
+              renotify: true,
+            });
+          } catch (e) {}
+        }
+      }
+      if (data.type === 'message_deleted') {
+        set((state) => ({
+          messages: state.messages.map((msg) =>
+            msg.id === data.message_id
+              ? { ...msg, is_deleted: true, message: '', content: '', media_url: null, media_type: null }
+              : msg
+          ),
+        }));
+        window.dispatchEvent(new CustomEvent('message_deleted', { detail: data }));
       }
       if (data.type === 'follow_request_accepted') {
         window.dispatchEvent(new CustomEvent('follow_request_accepted', { detail: data }));
@@ -92,6 +115,23 @@ export const useChatStore = create((set, get) => ({
       if (data.type === 'unfollowed') {
         window.dispatchEvent(new CustomEvent('unfollowed', { detail: data }));
       }
+      if (data.type === 'online_users') {
+        set({ onlineUserIds: new Set(data.user_ids) });
+      }
+      if (data.type === 'user_online') {
+        set((state) => {
+          const next = new Set(state.onlineUserIds);
+          next.add(data.user_id);
+          return { onlineUserIds: next };
+        });
+      }
+      if (data.type === 'user_offline') {
+        set((state) => {
+          const next = new Set(state.onlineUserIds);
+          next.delete(data.user_id);
+          return { onlineUserIds: next };
+        });
+      }
     };
     ws.onclose = () => console.log('WebSocket Disconnected');
     set({ socket: ws });
@@ -104,6 +144,15 @@ export const useChatStore = create((set, get) => ({
     if (socket && socket.readyState === WebSocket.OPEN) {
       socket.send(JSON.stringify({ receiver_id: receiverId, message, reply_to: replyToId }));
     }
+  },
+  deleteMessage: async (messageId) => {
+    const token = localStorage.getItem('access_token');
+    const res = await fetch(`http://localhost:8000/api/messages/${messageId}/delete/`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new Error('Failed to delete message');
+    return res.json();
   },
   disconnectSocket: () => {
     const { socket } = get();

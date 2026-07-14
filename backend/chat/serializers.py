@@ -59,12 +59,20 @@ class MessageSerializer(serializers.ModelSerializer):
     sender_id = serializers.UUIDField(source='sender.id', read_only=True)
     receiver_id = serializers.UUIDField(source='receiver.id', read_only=True)
     reply_to = ReplyMessageSerializer(read_only=True)
-    content = serializers.CharField()
+    content = serializers.CharField(required=False, default='')
 
     class Meta:
         model = Message
-        fields = ['id', 'sender', 'receiver', 'sender_id', 'receiver_id', 'reply_to', 'content', 'timestamp']
-        read_only_fields = ['id', 'timestamp']
+        fields = ['id', 'sender', 'receiver', 'sender_id', 'receiver_id', 'reply_to', 'content', 'media_url', 'media_type', 'is_deleted', 'timestamp']
+        read_only_fields = ['id', 'timestamp', 'is_deleted']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.is_deleted:
+            data['content'] = ''
+            data['media_url'] = None
+            data['media_type'] = None
+        return data
 
 class StorySerializer(serializers.ModelSerializer):
     user = UserSerializer(read_only=True)

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuthStore, useChatStore } from '../store';
 import api from '../api';
-import { Search, UserPlus, Send, MessageCircle, Check, X, Users, Bell, ArrowLeft, UserMinus, UserCircle } from 'lucide-react';
+import { Search, UserPlus, Send, MessageCircle, Check, X, Users, Bell, ArrowLeft, UserMinus, UserCircle, Paperclip, Mic, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 
@@ -26,9 +26,147 @@ function UserAvatar({ user: userData, size = 'w-11 h-11', textSize = 'text-sm', 
   );
 }
 
+function AudioPlayer({ url, isMe }) {
+  const audioRef = useRef(null);
+  const canvasRef = useRef(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [bars, setBars] = useState([]);
+  const barsRef = useRef([]);
+
+  const generateBars = async () => {
+    try {
+      const res = await fetch(url);
+      const arrayBuf = await res.arrayBuffer();
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const audioBuf = await audioCtx.decodeAudioData(arrayBuf);
+      const rawData = audioBuf.getChannelData(0);
+      const barCount = 50;
+      const blockSize = Math.floor(rawData.length / barCount);
+      const newBars = [];
+      for (let i = 0; i < barCount; i++) {
+        let sum = 0;
+        for (let j = 0; j < blockSize; j++) {
+          sum += Math.abs(rawData[i * blockSize + j]);
+        }
+        newBars.push(sum / blockSize);
+      }
+      const max = Math.max(...newBars, 0.01);
+      const normalized = newBars.map((v) => v / max);
+      setBars(normalized);
+      barsRef.current = normalized;
+      audioCtx.close();
+    } catch {
+      const fallback = Array.from({ length: 50 }, () => 0.3 + Math.random() * 0.7);
+      setBars(fallback);
+      barsRef.current = fallback;
+    }
+  };
+
+  useEffect(() => {
+    if (url) generateBars();
+  }, [url]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || barsRef.current.length === 0) return;
+    const ctx = canvas.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, rect.width, rect.height);
+
+    const barCount = barsRef.current.length;
+    const totalWidth = rect.width;
+    const barWidth = Math.max(2, (totalWidth / barCount) * 0.65);
+    const gap = (totalWidth / barCount) * 0.35;
+    const maxHeight = rect.height * 0.9;
+    const progress = duration > 0 ? currentTime / duration : 0;
+
+    for (let i = 0; i < barCount; i++) {
+      const x = i * (barWidth + gap);
+      const h = Math.max(3, barsRef.current[i] * maxHeight);
+      const y = (rect.height - h) / 2;
+      const barProgress = i / barCount;
+
+      if (barProgress <= progress) {
+        ctx.fillStyle = isMe ? 'rgba(255,255,255,0.9)' : '#8b5cf6';
+      } else {
+        ctx.fillStyle = isMe ? 'rgba(255,255,255,0.35)' : 'rgba(139,92,246,0.3)';
+      }
+
+      ctx.beginPath();
+      ctx.roundRect(x, y, barWidth, h, 1.5);
+      ctx.fill();
+    }
+  }, [bars, currentTime, duration, isMe]);
+
+  const togglePlay = () => {
+    if (!audioRef.current) return;
+    if (playing) {
+      audioRef.current.pause();
+    } else {
+      audioRef.current.play();
+    }
+    setPlaying(!playing);
+  };
+
+  const seekTo = (e) => {
+    if (!audioRef.current || !duration) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const pct = x / rect.width;
+    audioRef.current.currentTime = pct * duration;
+  };
+
+  const formatTime = (t) => {
+    if (isNaN(t)) return '0:00';
+    const m = Math.floor(t / 60);
+    const s = Math.floor(t % 60);
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
+
+  return (
+    <div className="voice-message-card">
+      <audio
+        ref={audioRef}
+        src={url}
+        onLoadedMetadata={() => setDuration(audioRef.current?.duration || 0)}
+        onTimeUpdate={() => setCurrentTime(audioRef.current?.currentTime || 0)}
+        onEnded={() => { setPlaying(false); setCurrentTime(0); }}
+      />
+
+      <button type="button" onClick={togglePlay} className={`voice-play-btn ${isMe ? 'voice-play-sent' : 'voice-play-received'}`}>
+        <div className="voice-play-icon">
+          {playing ? (
+            <div className="voice-pause-bars">
+              <span /><span />
+            </div>
+          ) : (
+            <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16">
+              <polygon points="6,3 20,12 6,21" />
+            </svg>
+          )}
+        </div>
+      </button>
+
+      <div className="voice-waveform-area" onClick={seekTo}>
+        <canvas ref={canvasRef} className="voice-waveform-canvas" />
+      </div>
+
+      <span className={`voice-duration ${isMe ? 'voice-duration-sent' : 'voice-duration-received'}`}>
+        {playing ? formatTime(currentTime) : formatTime(duration)}
+      </span>
+    </div>
+  );
+}
+
 function ChatApp() {
   const { user } = useAuthStore();
-  const { messages, sendMessage, setMessages, onlineUserIds } = useChatStore();
+  const { messages, sendMessage, setMessages, onlineUserIds, deleteMessage } = useChatStore();
   const navigate = useNavigate();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -44,6 +182,9 @@ function ChatApp() {
   const [newMsgIds, setNewMsgIds] = useState(new Set());
   const [highlightedMsgId, setHighlightedMsgId] = useState(null);
   const [chatExiting, setChatExiting] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingTime, setRecordingTime] = useState(0);
   const [lastReadTimestamps, setLastReadTimestamps] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('lastReadTimestamps') || '{}');
@@ -55,6 +196,18 @@ function ChatApp() {
   const messagesEndRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const textareaRef = useRef(null);
+  const searchRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const waveformCanvasRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const streamRef = useRef(null);
+  const analyserRef = useRef(null);
+  const animationFrameRef = useRef(null);
+  const recordingTimerRef = useRef(null);
+  const recordingStartTimeRef = useRef(null);
+  const isRecordingRef = useRef(false);
+  const isCancellingRef = useRef(false);
   const prevMsgCountRef = useRef(0);
   const chatSwitchRef = useRef(false);
 
@@ -103,6 +256,16 @@ function ChatApp() {
     }, 15000);
     return () => clearInterval(interval);
   }, [user]);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (searchRef.current && !searchRef.current.contains(e.target)) {
+        setSearchResults([]);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -315,6 +478,22 @@ function ChatApp() {
     setReplyTo(null);
   };
 
+  const handleDeleteMessage = async (msg) => {
+    if (!msg.id || String(msg.id).startsWith('temp_')) return;
+    try {
+      await deleteMessage(msg.id);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === msg.id
+            ? { ...m, is_deleted: true, message: '', content: '', media_url: null, media_type: null }
+            : m
+        )
+      );
+    } catch {
+      toast.error('Failed to delete message');
+    }
+  };
+
   const handleSendMessage = (e) => {
     e.preventDefault();
     if (!messageInput.trim() || !activeChat) return;
@@ -345,6 +524,223 @@ function ChatApp() {
     setReplyTo(null);
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
   };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !activeChat) return;
+
+    const maxSize = 50 * 1024 * 1024;
+    if (file.size > maxSize) {
+      toast.error('File too large. Max 50MB.');
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('receiver_id', activeChat.id);
+      formData.append('content', messageInput || '');
+
+      const res = await api.post('messages/upload/', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      setMessages((prev) => [...prev, { ...res.data, sender_id: String(res.data.sender_id), receiver_id: String(res.data.receiver_id) }]);
+      setMessageInput('');
+      setReplyTo(null);
+      if (textareaRef.current) textareaRef.current.style.height = 'auto';
+      toast.success('File sent!');
+    } catch (error) {
+      toast.error(error.response?.data?.error || 'Failed to upload file');
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  // ── Voice Recording Logic ──
+
+  const drawWaveform = () => {
+    const canvas = waveformCanvasRef.current;
+    const analyser = analyserRef.current;
+    if (!canvas || !analyser) return;
+
+    const ctx = canvas.getContext('2d');
+    const bufferLength = analyser.frequencyBinCount;
+    const dataArray = new Uint8Array(bufferLength);
+
+    const draw = () => {
+      if (!isRecordingRef.current) return;
+      animationFrameRef.current = requestAnimationFrame(draw);
+
+      analyser.getByteFrequencyData(dataArray);
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const barCount = 35;
+      const barWidth = (canvas.width / barCount) * 0.7;
+      const gap = (canvas.width / barCount) * 0.3;
+      const step = Math.floor(bufferLength / barCount);
+
+      for (let i = 0; i < barCount; i++) {
+        const value = dataArray[i * step];
+        const barHeight = Math.max(4, (value / 255) * canvas.height * 0.9);
+        const x = i * (barWidth + gap);
+        const y = (canvas.height - barHeight) / 2;
+
+        const gradient = ctx.createLinearGradient(0, y, 0, y + barHeight);
+        gradient.addColorStop(0, 'rgba(139, 92, 246, 0.9)');
+        gradient.addColorStop(1, 'rgba(59, 130, 246, 0.9)');
+
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.roundRect(x, y, barWidth, barHeight, 2);
+        ctx.fill();
+      }
+    };
+
+    draw();
+  };
+
+  const startRecording = async () => {
+    if (!activeChat) return;
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+
+      const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioContext.createMediaStreamSource(stream);
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      analyserRef.current = analyser;
+
+      const mediaRecorder = new MediaRecorder(stream, {
+        mimeType: MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : 'audio/webm',
+      });
+      mediaRecorderRef.current = mediaRecorder;
+      audioChunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+
+      mediaRecorder.onstop = async () => {
+        const blob = new Blob(audioChunksRef.current, { type: mediaRecorder.mimeType });
+
+        if (blob.size < 100) {
+          toast.error('Recording too short');
+          cleanupRecording();
+          return;
+        }
+
+        if (isCancellingRef.current) {
+          isCancellingRef.current = false;
+          cleanupRecording();
+          return;
+        }
+
+        await sendAudioMessage(blob);
+        cleanupRecording();
+      };
+
+      mediaRecorder.start(200);
+      isRecordingRef.current = true;
+      setIsRecording(true);
+      setRecordingTime(0);
+      recordingStartTimeRef.current = Date.now();
+
+      recordingTimerRef.current = setInterval(() => {
+        const elapsed = Math.floor((Date.now() - recordingStartTimeRef.current) / 1000);
+        setRecordingTime(elapsed);
+        if (elapsed >= 600) {
+          stopRecording();
+          toast.error('Max recording time reached (10 minutes)');
+        }
+      }, 200);
+
+      setTimeout(() => drawWaveform(), 50);
+    } catch {
+      toast.error('Microphone access denied. Please allow mic access.');
+    }
+  };
+
+  const stopRecording = () => {
+    isRecordingRef.current = false;
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const cancelRecording = () => {
+    isCancellingRef.current = true;
+    isRecordingRef.current = false;
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const cleanupRecording = () => {
+    if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+    if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+    analyserRef.current = null;
+    setIsRecording(false);
+    setRecordingTime(0);
+    isCancellingRef.current = false;
+    audioChunksRef.current = [];
+  };
+
+  const sendAudioMessage = async (blob) => {
+    if (!activeChat) return;
+    setUploading(true);
+
+    try {
+      const ext = blob.type.includes('webm') ? 'webm' : 'ogg';
+      const file = new File([blob], `voice.${ext}`, { type: blob.type });
+
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('receiver_id', activeChat.id);
+      formData.append('content', '');
+
+      const res = await api.post('messages/upload/', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      setMessages((prev) => [...prev, { ...res.data, sender_id: String(res.data.sender_id), receiver_id: String(res.data.receiver_id) }]);
+      toast.success('Voice message sent!');
+    } catch (error) {
+      toast.error(error.response?.data?.error || 'Failed to send voice message');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const formatRecordingTime = (seconds) => {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+      if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+    };
+  }, []);
 
   const chatMessages = [...messages]
     .filter(
@@ -431,74 +827,77 @@ function ChatApp() {
         </div>
 
         {/* Search */}
-        <div className="px-4 py-3">
+        <div className="px-4 py-3 relative" ref={searchRef}>
           <form onSubmit={handleSearch} className="flex gap-2">
             <div className="relative flex-1">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-light-400" />
               <input
                 type="text"
                 placeholder="Search users..."
-                className="glass-input w-full pl-9 py-2.5 text-sm"
+                className="glass-input w-full pl-9 pr-9 py-2.5 text-sm"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => { setSearchQuery(''); setSearchResults([]); }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-light-400 hover:text-light-700 transition-colors"
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
-            {searchResults.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => { setSearchResults([]); setSearchQuery(''); }}
-                className="btn-icon px-4 py-2.5"
-                title="Close"
-              >
-                <X size={16} />
-              </button>
-            ) : (
-              <button type="submit" className="btn-primary px-4 py-2.5 text-sm">
-                Search
-              </button>
-            )}
+            <button type="submit" className="btn-primary px-4 py-2.5 text-sm">
+              Search
+            </button>
           </form>
 
-          {searchResults.length > 0 && (
-            <div className="mt-3 glass-panel-solid p-2 max-h-64 overflow-y-auto animate-slide-up">
-              {searchResults.map(sUser => {
-                const isSentPending = sentRequests.some(r => r.target?.username === sUser.username);
-                const isMutual = mutualFollowIds.has(sUser.id);
-                return (
-                  <div key={sUser.id} className="flex items-center justify-between p-2.5 rounded-xl hover:bg-white/30 transition-colors">
-                    <div className="flex items-center gap-3">
-                      <UserAvatar user={sUser} size="w-9 h-9" textSize="text-xs" isOnline={onlineUserIds.has(String(sUser.id))} />
-                      <span className="text-sm font-medium text-light-800">{sUser.display_name || sUser.username}</span>
-                    </div>
-                    {isMutual ? (
-                      <button
-                        onClick={() => handleUnfollow(sUser.username)}
-                        className="btn-icon w-9 h-9 btn-cancel"
-                        title="Unfollow"
-                      >
-                        <UserMinus size={16} />
-                      </button>
-                    ) : isSentPending ? (
-                      <button
-                        onClick={() => handleCancelFollowRequest(sUser.username)}
-                        className="btn-icon w-9 h-9 btn-cancel"
-                        title="Cancel request"
-                      >
-                        <X size={16} />
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => handleFollow(sUser.username)}
-                        className="btn-icon w-9 h-9"
-                      >
-                        <UserPlus size={16} />
-                      </button>
-                    )}
+          <div
+            className={`absolute left-4 right-4 mt-2 glass-panel-solid p-2 max-h-64 overflow-y-auto z-30 transition-all duration-300 ease-out ${
+              searchResults.length > 0
+                ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
+                : 'opacity-0 -translate-y-2 scale-95 pointer-events-none'
+            }`}
+            style={{ boxShadow: '0 8px 32px rgba(31,38,135,0.15)' }}
+          >
+            {searchResults.map(sUser => {
+              const isSentPending = sentRequests.some(r => r.target?.username === sUser.username);
+              const isMutual = mutualFollowIds.has(sUser.id);
+              return (
+                <div key={sUser.id} className="flex items-center justify-between p-2.5 rounded-xl hover:bg-white/30 transition-colors animate-fade-in" style={{ animationDelay: `${searchResults.indexOf(sUser) * 0.05}s` }}>
+                  <div className="flex items-center gap-3">
+                    <UserAvatar user={sUser} size="w-9 h-9" textSize="text-xs" isOnline={onlineUserIds.has(String(sUser.id))} />
+                    <span className="text-sm font-medium text-light-800">{sUser.display_name || sUser.username}</span>
                   </div>
-                );
-              })}
-            </div>
-          )}
+                  {isMutual ? (
+                    <button
+                      onClick={() => handleUnfollow(sUser.username)}
+                      className="btn-icon w-9 h-9 btn-cancel"
+                      title="Unfollow"
+                    >
+                      <UserMinus size={16} />
+                    </button>
+                  ) : isSentPending ? (
+                    <button
+                      onClick={() => handleCancelFollowRequest(sUser.username)}
+                      className="btn-icon w-9 h-9 btn-cancel"
+                      title="Cancel request"
+                    >
+                      <X size={16} />
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => handleFollow(sUser.username)}
+                      className="btn-icon w-9 h-9"
+                    >
+                      <UserPlus size={16} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Follow Requests */}
@@ -636,27 +1035,75 @@ function ChatApp() {
                     style={{ animationDelay: `${Math.min(idx * 0.02, 0.3)}s` }}
                   >
                     <div className={`max-w-[75%] md:max-w-[65%] px-4 py-3 ${isMe ? 'msg-sent' : 'msg-received'} ${isNew ? (isMe ? 'msg-new-sent' : 'msg-new-received') : ''} ${isHighlighted ? 'msg-highlight' : ''}`}>
-                      {msg.reply_to && (
-                        <div className={`reply-quote mb-3 ${isMe ? 'reply-quote-sent' : 'reply-quote-received'}`}>
-                          <div className="reply-quote-author">
-                            <span className="reply-quote-icon">↩</span>
-                            الرد على {msg.reply_to.sender.display_name || msg.reply_to.sender.username}
-                          </div>
-                          <div className="reply-quote-text">{msg.reply_to.content}</div>
+                      {msg.is_deleted ? (
+                        <div className="flex items-center gap-2 py-1">
+                          <Trash2 size={14} className={isMe ? 'text-white/50' : 'text-light-400'} />
+                          <p className={`text-sm italic ${isMe ? 'text-white/60' : 'text-light-400'}`}>This message was deleted</p>
                         </div>
+                      ) : (
+                        <>
+                          {msg.reply_to && (
+                            <div className={`reply-quote mb-3 ${isMe ? 'reply-quote-sent' : 'reply-quote-received'}`}>
+                              <div className="reply-quote-author">
+                                <span className="reply-quote-icon">↩</span>
+                                الرد على {msg.reply_to.sender.display_name || msg.reply_to.sender.username}
+                              </div>
+                              <div className="reply-quote-text">{msg.reply_to.content}</div>
+                            </div>
+                          )}
+                          {msg.media_url && msg.media_type === 'image' && (
+                            <div className="mb-2 -mx-1 -mt-1">
+                              <img
+                                src={msg.media_url}
+                                alt="shared"
+                                className="rounded-xl max-w-full max-h-64 object-cover cursor-pointer hover:opacity-90 transition-opacity"
+                                onClick={() => window.open(msg.media_url, '_blank')}
+                              />
+                            </div>
+                          )}
+                          {msg.media_url && msg.media_type === 'video' && (
+                            <div className="mb-2 -mx-1 -mt-1">
+                              <video
+                                src={msg.media_url}
+                                controls
+                                className="rounded-xl max-w-full max-h-64 object-cover"
+                              />
+                            </div>
+                          )}
+                          {msg.media_url && msg.media_type === 'audio' && (
+                            <div className="mb-2 -mx-1 -mt-1">
+                              <AudioPlayer url={msg.media_url} isMe={isMe} />
+                            </div>
+                          )}
+                          {(msg.message || msg.content) && (
+                            <p className="text-sm leading-relaxed">{msg.message || msg.content}</p>
+                          )}
+                        </>
                       )}
-                      <p className="text-sm leading-relaxed">{msg.message || msg.content}</p>
                       <div className="mt-2 flex items-center justify-between gap-3">
                         <span className={`text-[10px] ${isMe ? 'text-white/60' : 'text-muted'}`}>
                           {new Date(msg.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => handleReplyToMessage(msg)}
-                          className={`text-[11px] font-semibold transition-all rounded-lg px-2 py-0.5 ${isMe ? 'text-white/70 hover:text-white hover:bg-white/15' : 'text-light-500 hover:text-primary hover:bg-primary/10'}`}
-                        >
-                          رد
-                        </button>
+                        {!msg.is_deleted && (
+                          <div className="flex items-center gap-1">
+                            {isMe && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteMessage(msg)}
+                                className="text-[11px] font-semibold transition-all rounded-lg px-2 py-0.5 text-white/50 hover:text-red-300 hover:bg-white/15"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleReplyToMessage(msg)}
+                              className={`text-[11px] font-semibold transition-all rounded-lg px-2 py-0.5 ${isMe ? 'text-white/70 hover:text-white hover:bg-white/15' : 'text-light-500 hover:text-primary hover:bg-primary/10'}`}
+                            >
+                              رد
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -692,40 +1139,97 @@ function ChatApp() {
                   </div>
                 </div>
               )}
-              <form onSubmit={handleSendMessage} className="flex gap-3 items-end">
-                <textarea
-                  ref={textareaRef}
-                  className="glass-input flex-1 text-sm resize-none"
-                  placeholder={isChatBlocked ? "Cannot send messages..." : "Type a message..."}
-                  value={messageInput}
-                  onChange={(e) => {
-                    setMessageInput(e.target.value);
-                    e.target.style.height = 'auto';
-                    e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSendMessage(e);
-                    }
-                  }}
-                  disabled={isChatBlocked}
-                  rows={1}
-                  autoFocus
-                />
-                <button
-                  type="submit"
-                  disabled={!messageInput.trim() || isChatBlocked}
-                  className="btn-primary px-5 flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed"
-                  onClick={(e) => {
-                    if (!messageInput.trim()) return;
-                    e.currentTarget.classList.add('btn-send-pulse');
-                    setTimeout(() => e.currentTarget.classList.remove('btn-send-pulse'), 300);
-                  }}
-                >
-                  <Send size={18} />
-                </button>
-              </form>
+              {isRecording ? (
+                <div className="flex items-center gap-3 py-2">
+                  <div className="w-3 h-3 rounded-full bg-red-500 animate-pulse shrink-0" />
+                  <span className="text-sm font-mono text-red-400 shrink-0">{formatRecordingTime(recordingTime)}</span>
+                  <canvas
+                    ref={waveformCanvasRef}
+                    width={300}
+                    height={48}
+                    className="flex-1 h-12"
+                  />
+                  <button
+                    type="button"
+                    onClick={cancelRecording}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/10 hover:bg-red-500/20 text-red-400 hover:text-red-500 transition-all shrink-0 text-sm font-medium"
+                    title="Cancel recording"
+                  >
+                    <X size={16} />
+                    <span>إلغاء</span>
+                  </button>
+                  <button
+                    type="button"
+                    onMouseUp={stopRecording}
+                    className="w-12 h-12 rounded-full flex items-center justify-center bg-primary hover:bg-primary/80 text-white transition-all shrink-0 shadow-lg shadow-primary/30"
+                    title="Release to send"
+                  >
+                    <Send size={18} />
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleSendMessage} className="flex gap-2 items-end">
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    accept="image/*,video/*"
+                    className="hidden"
+                    onChange={handleFileUpload}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isChatBlocked || uploading}
+                    className="btn-icon w-10 h-10 shrink-0 disabled:opacity-30"
+                    title="Attach image or video"
+                  >
+                    <Paperclip size={18} />
+                  </button>
+                  <textarea
+                    ref={textareaRef}
+                    className="glass-input flex-1 text-sm resize-none"
+                    placeholder={isChatBlocked ? "Cannot send messages..." : (uploading ? "Uploading..." : "Type a message...")}
+                    value={messageInput}
+                    onChange={(e) => {
+                      setMessageInput(e.target.value);
+                      e.target.style.height = 'auto';
+                      e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSendMessage(e);
+                      }
+                    }}
+                    disabled={isChatBlocked || uploading}
+                    rows={1}
+                    autoFocus
+                  />
+                  {messageInput.trim() ? (
+                    <button
+                      type="submit"
+                      disabled={isChatBlocked || uploading}
+                      className="btn-primary px-5 flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
+                      onClick={(e) => {
+                        e.currentTarget.classList.add('btn-send-pulse');
+                        setTimeout(() => e.currentTarget.classList.remove('btn-send-pulse'), 300);
+                      }}
+                    >
+                      <Send size={18} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onMouseDown={startRecording}
+                      disabled={isChatBlocked || uploading}
+                      className="btn-icon w-10 h-10 shrink-0 disabled:opacity-30 hover:text-primary hover:bg-primary/10"
+                      title="Hold to record voice message"
+                    >
+                      <Mic size={18} />
+                    </button>
+                  )}
+                </form>
+              )}
             </div>
           </div>
         ) : (

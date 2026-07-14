@@ -1,3 +1,5 @@
+import os
+import uuid
 import random
 import threading
 from rest_framework import viewsets, status, generics, mixins
@@ -278,6 +280,94 @@ class MessageViewSet(viewsets.ReadOnlyModelViewSet):
                 (Q(sender_id=contact_id) & Q(receiver=user))
             )
         return queryset
+
+    @action(detail=True, methods=['delete'], url_path='delete')
+    def delete_message(self, request, pk=None):
+        try:
+            msg = Message.objects.get(id=pk)
+        except Message.DoesNotExist:
+            return Response({"error": "Message not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if msg.sender != request.user:
+            return Response({"error": "You can only delete your own messages."}, status=status.HTTP_403_FORBIDDEN)
+
+        msg.is_deleted = True
+        msg.save()
+
+        receiver_id = str(msg.receiver.id)
+        sender_id = str(msg.sender.id)
+        message_id = str(msg.id)
+
+        channel_layer = get_channel_layer()
+
+        async_to_sync(channel_layer.group_send)(
+            f"user_{msg.receiver.id}",
+            {
+                "type": "message_deleted",
+                "message_id": message_id,
+                "sender_id": sender_id,
+                "receiver_id": receiver_id,
+            }
+        )
+
+        async_to_sync(channel_layer.group_send)(
+            f"user_{msg.sender.id}",
+            {
+                "type": "message_deleted",
+                "message_id": message_id,
+                "sender_id": sender_id,
+                "receiver_id": receiver_id,
+            }
+        )
+
+        return Response({"message": "Message deleted.", "id": message_id}, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['post'], url_path='upload')
+    def upload_media(self, request):
+        file = request.FILES.get('file')
+        receiver_id = request.data.get('receiver_id')
+        content = request.data.get('content', '')
+
+        if not file:
+            return Response({"error": "No file provided."}, status=status.HTTP_400_BAD_REQUEST)
+        if not receiver_id:
+            return Response({"error": "receiver_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        ext = os.path.splitext(file.name)[1].lower()
+        if ext in ['.jpg', '.jpeg', '.png', '.gif', '.webp']:
+            media_type = 'image'
+            folder = 'images'
+        elif ext in ['.mp4', '.mov', '.avi', '.webm']:
+            media_type = 'video'
+            folder = 'videos'
+        elif ext in ['.webm', '.ogg', '.opus', '.mp3', '.wav', '.m4a']:
+            media_type = 'audio'
+            folder = 'audio'
+        else:
+            return Response({"error": "Unsupported file type."}, status=status.HTTP_400_BAD_REQUEST)
+
+        media_dir = os.path.join(settings.MEDIA_ROOT, folder)
+        os.makedirs(media_dir, exist_ok=True)
+
+        filename = f"{uuid.uuid4().hex}{ext}"
+        filepath = os.path.join(media_dir, filename)
+        with open(filepath, 'wb+') as dest:
+            for chunk in file.chunks():
+                dest.write(chunk)
+
+        media_url = f"{request.scheme}://{request.get_host()}/media/{folder}/{filename}"
+
+        try:
+            receiver = User.objects.get(id=receiver_id)
+        except User.DoesNotExist:
+            return Response({"error": "Receiver not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        msg = Message(sender=request.user, receiver=receiver, media_url=media_url, media_type=media_type)
+        if content:
+            msg.content = content
+        msg.save()
+
+        return Response(MessageSerializer(msg).data, status=status.HTTP_201_CREATED)
 
 class StoryViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
