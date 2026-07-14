@@ -10,12 +10,14 @@ function Profile() {
   const { user, logout } = useAuthStore();
   const { setMessages, disconnectSocket } = useChatStore();
   const [displayName, setDisplayName] = useState('');
+  const [username, setUsername] = useState('');
   const [profilePicture, setProfilePicture] = useState(null);
   const [previewImage, setPreviewImage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [nameEdited, setNameEdited] = useState(false);
+  const [usernameEdited, setUsernameEdited] = useState(false);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
@@ -26,6 +28,7 @@ function Profile() {
     try {
       const res = await api.get('profile/');
       setDisplayName(res.data.display_name || '');
+      setUsername(res.data.username || '');
       setProfilePicture(res.data.profile_picture);
     } catch (error) {
       toast.error('Failed to load profile');
@@ -88,6 +91,30 @@ function Profile() {
       toast.success('Display name updated!');
     } catch (error) {
       toast.error('Failed to update name');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveUsername = async () => {
+    if (!username.trim()) {
+      toast.error('Username cannot be empty');
+      return;
+    }
+    if (username.trim().length < 3) {
+      toast.error('Username must be at least 3 characters');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await api.put('profile/', { username: username.trim() });
+      setUsername(res.data.username);
+      setUsernameEdited(false);
+      toast.success('Username updated!');
+    } catch (error) {
+      const msg = error.response?.data?.error || 'Failed to update username';
+      toast.error(msg);
+      setUsername(user?.username || '');
     } finally {
       setSaving(false);
     }
@@ -219,36 +246,39 @@ function Profile() {
           </div>
 
           {/* Username Section */}
-          <div className="mb-6 profile-fade-up" style={{ animationDelay: '0.3s' }}>
+          <div className="mb-8 profile-fade-up" style={{ animationDelay: '0.3s' }}>
             <div className="glass-panel-solid p-4">
               <label className="label-text mb-2 block">Username</label>
-              <div className="flex items-center gap-2.5 py-1">
-                <div className="w-8 h-8 rounded-lg bg-light-100 flex items-center justify-center">
-                  <User size={16} className="text-light-500" />
+              <div className="flex gap-2">
+                <div className="flex items-center gap-2 flex-1">
+                  <div className="w-8 h-8 rounded-lg bg-light-100 flex items-center justify-center shrink-0">
+                    <User size={16} className="text-light-500" />
+                  </div>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => { setUsername(e.target.value.replace(/\s/g, '')); setUsernameEdited(true); }}
+                    placeholder="Enter username"
+                    className="glass-input flex-1 text-sm"
+                    maxLength={150}
+                  />
                 </div>
-                <span className="text-sm text-light-700 font-medium">{user?.username}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Email Section */}
-          <div className="mb-8 profile-fade-up" style={{ animationDelay: '0.4s' }}>
-            <div className="glass-panel-solid p-4">
-              <label className="label-text mb-2 block">Email</label>
-              <div className="flex items-center gap-2.5 py-1">
-                <div className="w-8 h-8 rounded-lg bg-light-100 flex items-center justify-center">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-light-500">
-                    <rect x="2" y="4" width="20" height="16" rx="2" />
-                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                  </svg>
-                </div>
-                <span className="text-sm text-light-700 font-medium">{user?.email}</span>
+                {usernameEdited && username.trim() && (
+                  <button
+                    onClick={handleSaveUsername}
+                    disabled={saving}
+                    className="btn-primary px-4 py-2 text-sm flex items-center gap-1.5 rounded-xl shrink-0"
+                  >
+                    <Save size={14} />
+                    Save
+                  </button>
+                )}
               </div>
             </div>
           </div>
 
           {/* Logout */}
-          <div className="profile-fade-up" style={{ animationDelay: '0.5s' }}>
+          <div className="profile-fade-up" style={{ animationDelay: '0.4s' }}>
             <button
               onClick={handleLogout}
               className="w-full py-3 text-sm font-semibold text-red-500 hover:text-white hover:bg-red-500 border border-red-200 hover:border-red-500 rounded-2xl transition-all duration-300 flex items-center justify-center gap-2"

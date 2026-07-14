@@ -347,6 +347,31 @@ class ProfileView(APIView):
         user = request.user
         display_name = request.data.get('display_name')
         profile_picture = request.data.get('profile_picture')
+        new_username = request.data.get('username')
+
+        if new_username is not None:
+            new_username = new_username.strip()
+            if new_username == '':
+                return Response(
+                    {"error": "Username cannot be empty."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if len(new_username) < 3:
+                return Response(
+                    {"error": "Username must be at least 3 characters."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if ReservedUsername.objects.filter(username=new_username).exists() and new_username != user.username:
+                return Response(
+                    {"error": "This username is reserved or already taken."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if User.objects.filter(username=new_username).exclude(id=user.id).exists():
+                return Response(
+                    {"error": "This username is already taken."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            user.username = new_username
 
         if display_name is not None:
             if display_name == '':
