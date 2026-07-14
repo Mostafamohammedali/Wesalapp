@@ -2,7 +2,8 @@ from django.urls import path, include
 from .views import (
     RegisterView, VerifyOTPView, FollowViewSet,
     FollowRequestViewSet, MessageViewSet, StoryViewSet,
-    SearchUserView, CheckAvailabilityView
+    SearchUserView, CheckAvailabilityView,
+    ProfileView, ProfilePictureDeleteView
 )
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework.routers import DefaultRouter
@@ -20,5 +21,7 @@ urlpatterns = [
     path('auth/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('search-users/', SearchUserView.as_view(), name='search-users'),
     path('check-availability/', CheckAvailabilityView.as_view(), name='check-availability'),
+    path('profile/', ProfileView.as_view(), name='profile'),
+    path('profile/picture/', ProfilePictureDeleteView.as_view(), name='profile-picture-delete'),
     path('', include(router.urls)),
 ]

@@ -334,3 +334,40 @@ class CheckAvailabilityView(APIView):
                 'exists': User.objects.filter(email=email).exists(),
             }
         return Response(result)
+
+
+class ProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        serializer = UserSerializer(request.user)
+        return Response(serializer.data)
+
+    def put(self, request):
+        user = request.user
+        display_name = request.data.get('display_name')
+        profile_picture = request.data.get('profile_picture')
+
+        if display_name is not None:
+            if display_name == '':
+                return Response(
+                    {"error": "Display name cannot be empty."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            user.display_name = display_name
+
+        if profile_picture is not None:
+            user.profile_picture = profile_picture
+
+        user.save()
+        serializer = UserSerializer(user)
+        return Response(serializer.data)
+
+
+class ProfilePictureDeleteView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request):
+        request.user.profile_picture = None
+        request.user.save()
+        return Response({"message": "Profile picture deleted."})
