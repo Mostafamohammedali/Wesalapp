@@ -24,7 +24,7 @@ function UserAvatar({ user: userData, size = 'w-11 h-11', textSize = 'text-sm' }
 
 function ChatApp() {
   const { user } = useAuthStore();
-  const { messages, sendMessage, setMessages } = useChatStore();
+  const { messages, sendMessage, setMessages, onlineUserIds } = useChatStore();
   const navigate = useNavigate();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -462,7 +462,7 @@ function ChatApp() {
 
       {/* Sidebar */}
       <div className={`
-        w-full md:w-[380px] lg:w-[400px] flex flex-col glass-sidebar pt-20
+        w-full md:w-[380px] lg:w-[400px] flex flex-col glass-sidebar
         ${mobileView === 'chat' ? 'hidden md:flex' : 'flex'}
       `} style={{ animation: 'panelSlideLeft 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both' }}>
         {/* Sidebar Header */}
@@ -558,6 +558,7 @@ function ChatApp() {
                       {unreadCounts[contact.id]}
                     </span>
                   )}
+                  <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${onlineUserIds.has(String(contact.id)) ? 'bg-online' : 'bg-gray-300'}`} />
                 </div>
               ))}
             </div>
@@ -591,8 +592,8 @@ function ChatApp() {
               <div>
                 <h2 className="text-sm font-bold text-light-800">{activeChat.display_name || activeChat.username}</h2>
                 <div className="flex items-center gap-1.5">
-                  <div className="w-2 h-2 rounded-full bg-online" />
-                  <span className="text-xs text-muted">Online</span>
+                  <div className={`w-2 h-2 rounded-full ${onlineUserIds.has(String(activeChat.id)) ? 'bg-online' : 'bg-gray-400'}`} />
+                  <span className="text-xs text-muted">{onlineUserIds.has(String(activeChat.id)) ? 'Online' : 'Offline'}</span>
                 </div>
               </div>
             </div>
