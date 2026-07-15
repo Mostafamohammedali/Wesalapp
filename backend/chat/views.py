@@ -1,7 +1,8 @@
 import os
 import uuid
-import random
+import secrets
 import threading
+import logging
 from rest_framework import viewsets, status, generics, mixins
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -19,6 +20,8 @@ from .serializers import (
     UserSerializer, RegisterSerializer, OTPSerializer,
     FollowSerializer, FollowRequestSerializer, MessageSerializer, StorySerializer
 )
+
+logger = logging.getLogger(__name__)
 
 User = get_user_model()
 
@@ -68,7 +71,6 @@ class RegisterView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        print("REGISTER DATA:", request.data)
         serializer = RegisterSerializer(data=request.data)
         if serializer.is_valid():
             username = serializer.validated_data['username']
@@ -84,7 +86,7 @@ class RegisterView(APIView):
             if User.objects.filter(email=email).exists():
                 return Response({"error": "An account with this email already exists."}, status=status.HTTP_400_BAD_REQUEST)
 
-            otp_code = str(random.randint(100000, 999999))
+            otp_code = ''.join(secrets.choice('0123456789') for _ in range(6))
 
             PendingRegistration.objects.update_or_create(
                 email=email,
@@ -94,10 +96,6 @@ class RegisterView(APIView):
                     'otp_code': otp_code,
                 }
             )
-
-            print(f"\n{'='*40}")
-            print(f"  OTP for {email}: {otp_code}")
-            print(f"{'='*40}\n")
 
             def send_otp_email():
                 try:
@@ -109,19 +107,17 @@ class RegisterView(APIView):
                         fail_silently=True,
                     )
                 except Exception as e:
-                    print(f"  Email send failed: {e}")
+                    logger.error(f"Email send failed for {email}")
 
             threading.Thread(target=send_otp_email, daemon=True).start()
 
             return Response({"message": "Please check your email for the verification code."}, status=status.HTTP_200_OK)
-        print("REGISTER ERRORS:", serializer.errors)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class VerifyOTPView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        print("VERIFY OTP DATA:", request.data)
         serializer = OTPSerializer(data=request.data)
         if serializer.is_valid():
             email = serializer.validated_data['email']
@@ -141,10 +137,8 @@ class VerifyOTPView(APIView):
                 pending.delete()
                 return Response({"message": "Account verified successfully."}, status=status.HTTP_200_OK)
             except PendingRegistration.DoesNotExist:
-                print(f"VERIFY OTP FAILED: email={email} not found or wrong OTP")
-                print(f"  Pending registrations: {list(PendingRegistration.objects.values('email', 'otp_code'))}")
+                logger.warning(f"OTP verification failed for email")
                 return Response({"error": "Invalid email or verification code."}, status=status.HTTP_400_BAD_REQUEST)
-        print("VERIFY OTP SERIALIZER ERRORS:", serializer.errors)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class FollowViewSet(viewsets.ModelViewSet):
@@ -379,17 +373,37 @@ class MessageViewSet(viewsets.ReadOnlyModelViewSet):
         if not receiver_id:
             return Response({"error": "receiver_id is required."}, status=status.HTTP_400_BAD_REQUEST)
 
+        max_size = 10 * 1024 * 1024
+        if file.size > max_size:
+            return Response({"error": "File too large. Maximum size is 10MB."}, status=status.HTTP_400_BAD_REQUEST)
+
+        allowed_types = {
+            'image': ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
+            'video': ['video/mp4', 'video/quicktime', 'video/x-msvideo', 'video/webm'],
+            'audio': ['audio/webm', 'audio/ogg', 'audio/mpeg', 'audio/wav', 'audio/mp4'],
+        }
         ext = os.path.splitext(file.name)[1].lower()
-        if ext in ['.jpg', '.jpeg', '.png', '.gif', '.webp']:
-            media_type = 'image'
-            folder = 'images'
-        elif ext in ['.mp4', '.mov', '.avi', '.webm']:
-            media_type = 'video'
-            folder = 'videos'
-        elif ext in ['.webm', '.ogg', '.opus', '.mp3', '.wav', '.m4a']:
-            media_type = 'audio'
-            folder = 'audio'
-        else:
+        mime_type = file.content_type
+
+        media_type = None
+        folder = None
+        for mtype, mimes in allowed_types.items():
+            if mime_type in mimes:
+                media_type = mtype
+                folder = mtype + 's'
+                break
+
+        if not media_type:
+            ext_map = {
+                '.jpg': 'image', '.jpeg': 'image', '.png': 'image', '.gif': 'image', '.webp': 'image',
+                '.mp4': 'video', '.mov': 'video', '.avi': 'video', '.webm': 'video',
+                '.ogg': 'audio', '.opus': 'audio', '.mp3': 'audio', '.wav': 'audio', '.m4a': 'audio',
+            }
+            media_type = ext_map.get(ext)
+            if media_type:
+                folder = media_type + 's'
+
+        if not media_type:
             return Response({"error": "Unsupported file type."}, status=status.HTTP_400_BAD_REQUEST)
 
         media_dir = os.path.join(settings.MEDIA_ROOT, folder)
