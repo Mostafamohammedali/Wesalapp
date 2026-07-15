@@ -87,9 +87,9 @@ function Register() {
   };
 
   const StatusIcon = ({ status }) => {
-    if (status === 'checking') return <Loader2 size={16} className="animate-spin text-light-400" />;
-    if (status === 'available') return <Check size={16} className="text-green-500" />;
-    if (status === 'taken') return <X size={16} className="text-red-400" />;
+    if (status === 'checking') return <Loader2 size={14} className="animate-spin text-light-400" />;
+    if (status === 'available') return <Check size={14} className="text-green-500" />;
+    if (status === 'taken') return <X size={14} className="text-red-400" />;
     return null;
   };
 
@@ -124,13 +124,14 @@ function Register() {
             <div className="space-y-2">
               <label className="label-text">Username</label>
               <div className="relative">
-                <User size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-light-400" />
+                <User size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-light-400" />
                 <input
                   type="text"
-                  placeholder="Choose a unique username"
+                  placeholder="Choose a username"
                   className={inputClass(usernameStatus)}
                   value={username}
                   onChange={handleUsernameChange}
+                  maxLength={150}
                   required
                 />
                 <div className="absolute right-3 top-1/2 -translate-y-1/2">

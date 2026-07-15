@@ -131,7 +131,7 @@ function App() {
       {!showSplash && (
       <div className={`app-enter ${appReady ? 'app-enter-active' : ''}`}>
       <Toaster
-        position="top-right"
+        position="top-center"
         toastOptions={{
           duration: 4000,
           style: {

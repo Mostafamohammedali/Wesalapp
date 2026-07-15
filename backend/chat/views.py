@@ -7,12 +7,13 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate, get_user_model
 from django.core.mail import send_mail
 from django.conf import settings
 from django.db.models import Q
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from rest_framework_simplejwt.tokens import RefreshToken
 from .models import ReservedUsername, OTPVerification, PendingRegistration, Follow, FollowRequest, Message, Story
 from .serializers import (
     UserSerializer, RegisterSerializer, OTPSerializer,
@@ -20,6 +21,48 @@ from .serializers import (
 )
 
 User = get_user_model()
+
+
+class CustomLoginView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        login = request.data.get('email', '').strip()
+        password = request.data.get('password', '')
+
+        if not login or not password:
+            return Response({"error": "Please provide email/username and password."}, status=status.HTTP_400_BAD_REQUEST)
+
+        user = None
+        if '@' in login:
+            try:
+                user = User.objects.get(email=login)
+            except User.DoesNotExist:
+                pass
+        else:
+            try:
+                user = User.objects.get(username=login)
+            except User.DoesNotExist:
+                pass
+
+        if user is None:
+            return Response({"error": "Invalid credentials."}, status=status.HTTP_401_UNAUTHORIZED)
+
+        if not user.is_active:
+            return Response({"error": "Account not verified. Please verify your email first."}, status=status.HTTP_403_FORBIDDEN)
+
+        authenticated = authenticate(username=user.email, password=password)
+        if authenticated is None:
+            return Response({"error": "Invalid credentials."}, status=status.HTTP_401_UNAUTHORIZED)
+
+        refresh = RefreshToken.for_user(user)
+        return Response({
+            "access": str(refresh.access_token),
+            "refresh": str(refresh),
+        })
+
+
+
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
@@ -34,6 +77,9 @@ class RegisterView(APIView):
 
             if ReservedUsername.objects.filter(username=username).exists():
                 return Response({"error": "Username is already taken or reserved forever."}, status=status.HTTP_400_BAD_REQUEST)
+
+            if User.objects.filter(username=username).exists():
+                return Response({"error": "This username is already taken."}, status=status.HTTP_400_BAD_REQUEST)
 
             if User.objects.filter(email=email).exists():
                 return Response({"error": "An account with this email already exists."}, status=status.HTTP_400_BAD_REQUEST)
@@ -414,9 +460,12 @@ class CheckAvailabilityView(APIView):
         email = request.query_params.get('email', '').strip()
         result = {}
         if username:
+            is_reserved = ReservedUsername.objects.filter(username=username).exists()
+            is_taken = User.objects.filter(username=username).exists()
             result['username'] = {
-                'available': not ReservedUsername.objects.filter(username=username).exists() and len(username) >= 3,
-                'reserved': ReservedUsername.objects.filter(username=username).exists(),
+                'available': not is_reserved and not is_taken and len(username) >= 3,
+                'reserved': is_reserved,
+                'exists': is_taken,
             }
         if email:
             result['email'] = {
@@ -494,5 +543,6 @@ class DeleteAccountView(APIView):
     def delete(self, request):
         user = request.user
         username = user.username
+        ReservedUsername.objects.filter(username=username).delete()
         user.delete()
         return Response({"message": f"Account '{username}' has been deleted."})

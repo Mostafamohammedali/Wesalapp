@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store';
 import api from '../api';
 import toast from 'react-hot-toast';
-import { Mail, Lock, MessageCircle, ArrowRight } from 'lucide-react';
+import { Mail, Lock, MessageCircle, ArrowRight, User } from 'lucide-react';
 
 function Login() {
   const [email, setEmail] = useState('');
@@ -50,12 +50,12 @@ function Login() {
         <div className="glass-panel p-8">
           <form onSubmit={handleSubmit} className="flex flex-col gap-5">
             <div className="space-y-2">
-              <label className="label-text">Email</label>
+              <label className="label-text">Email or Username</label>
               <div className="relative">
-                <Mail size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-light-400" />
+                <User size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-light-400" />
                 <input
-                  type="email"
-                  placeholder="you@example.com"
+                  type="text"
+                  placeholder="you@example.com or username"
                   className="glass-input w-full pl-11"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
