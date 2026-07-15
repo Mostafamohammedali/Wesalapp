@@ -155,7 +155,8 @@ export const useChatStore = create((set, get) => ({
     const { socket } = get();
     if (socket) socket.close();
     set({ socket: null });
-  }
+  },
+  clearAll: () => set({ messages: [], onlineUserIds: new Set(), socket: null }),
 }));
 
 export const useProfileStore = create((set, get) => ({

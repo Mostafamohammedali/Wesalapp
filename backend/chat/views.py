@@ -486,3 +486,13 @@ class ProfilePictureDeleteView(APIView):
         request.user.profile_picture = None
         request.user.save()
         return Response({"message": "Profile picture deleted."})
+
+
+class DeleteAccountView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request):
+        user = request.user
+        username = user.username
+        user.delete()
+        return Response({"message": f"Account '{username}' has been deleted."})

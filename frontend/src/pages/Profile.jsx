@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Camera, Trash2, Save, User, LogOut, Check, X, Loader2 } from 'lucide-react';
+import { ArrowLeft, Camera, Trash2, Save, User, LogOut, Check, X, Loader2, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api';
 import { useAuthStore, useChatStore } from '../store';
@@ -22,6 +22,8 @@ function Profile() {
   const fileInputRef = useRef(null);
 
   const [usernameStatus, setUsernameStatus] = useState(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const usernameTimer = useRef(null);
 
   const checkUsername = useCallback(async (value) => {
@@ -160,6 +162,21 @@ function Profile() {
     logout();
   };
 
+  const handleDeleteAccount = async () => {
+    setDeleting(true);
+    try {
+      await api.delete('profile/delete/');
+      toast.success('Account deleted successfully.');
+      logout();
+      navigate('/login');
+    } catch (error) {
+      toast.error(error.response?.data?.error || 'Failed to delete account');
+    } finally {
+      setDeleting(false);
+      setShowDeleteModal(false);
+    }
+  };
+
   const handleBack = () => navigate('/');
 
   const currentImage = previewImage || profilePicture;
@@ -198,7 +215,7 @@ function Profile() {
           <button onClick={handleBack} className="btn-icon">
             <ArrowLeft size={20} />
           </button>
-          <h1 className="text-2xl font-bold text-light-800">Profile</h1>
+          <h1 className="text-2xl font-bold text-light-800">{user?.username || 'Profile'}</h1>
         </div>
 
         {/* Avatar Section */}
@@ -337,7 +354,7 @@ function Profile() {
         </div>
 
         {/* Logout */}
-        <div className="mt-6">
+        <div className="mt-6 flex flex-col gap-3">
           <button
             onClick={handleLogout}
             className="w-full py-3 text-sm font-semibold text-red-500 hover:text-white hover:bg-red-500 border border-red-200 hover:border-red-500 rounded-2xl transition-all duration-300 flex items-center justify-center gap-2"
@@ -345,8 +362,56 @@ function Profile() {
             <LogOut size={16} />
             Logout
           </button>
+          <button
+            onClick={() => setShowDeleteModal(true)}
+            className="w-full py-3 text-sm font-semibold text-red-400 hover:text-white hover:bg-red-600 border border-red-100 hover:border-red-600 rounded-2xl transition-all duration-300 flex items-center justify-center gap-2"
+          >
+            <Trash2 size={16} />
+            Delete Account
+          </button>
         </div>
       </div>
+
+      {/* Delete Account Confirmation Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => !deleting && setShowDeleteModal(false)} />
+          <div className="relative glass-panel-solid p-6 w-full max-w-sm rounded-3xl animate-fade-in" style={{ boxShadow: '0 25px 60px rgba(0,0,0,0.3)' }}>
+            <div className="flex flex-col items-center text-center">
+              <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center mb-4">
+                <AlertTriangle size={32} className="text-red-500" />
+              </div>
+              <h3 className="text-xl font-bold text-light-800 mb-2">Delete Account</h3>
+              <p className="text-sm text-muted mb-6 leading-relaxed">
+                Are you sure you want to delete your account? This action is permanent and cannot be undone. All your data, messages, and connections will be permanently removed.
+              </p>
+              <div className="flex gap-3 w-full">
+                <button
+                  onClick={() => setShowDeleteModal(false)}
+                  disabled={deleting}
+                  className="flex-1 py-3 text-sm font-semibold text-light-700 hover:text-light-800 bg-white/30 hover:bg-white/50 border border-white/20 rounded-2xl transition-all duration-200"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDeleteAccount}
+                  disabled={deleting}
+                  className="flex-1 py-3 text-sm font-semibold text-white bg-red-500 hover:bg-red-600 rounded-2xl transition-all duration-200 flex items-center justify-center gap-2"
+                >
+                  {deleting ? (
+                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <>
+                      <Trash2 size={15} />
+                      Delete
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

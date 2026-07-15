@@ -76,10 +76,27 @@ function App() {
   useEffect(() => {
     if (token) {
       connectSocket(token);
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
     } else {
       disconnectSocket();
+      useChatStore.getState().clearAll();
     }
   }, [token]);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && token) {
+        const { socket } = useChatStore.getState();
+        if (!socket || socket.readyState === WebSocket.CLOSED) {
+          connectSocket(token);
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [token, connectSocket]);
 
   useEffect(() => {
     const handleNewMessage = (e) => {

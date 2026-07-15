@@ -287,6 +287,14 @@ function ChatApp() {
   const [uploading, setUploading] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [lastSeenRequestCount, setLastSeenRequestCount] = useState(() => {
+    try {
+      return parseInt(localStorage.getItem('lastSeenRequestCount') || '0', 10);
+    } catch {
+      return 0;
+    }
+  });
   const [lastReadTimestamps, setLastReadTimestamps] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('lastReadTimestamps') || '{}');
@@ -299,6 +307,7 @@ function ChatApp() {
   const messagesContainerRef = useRef(null);
   const textareaRef = useRef(null);
   const searchRef = useRef(null);
+  const notificationsRef = useRef(null);
   const fileInputRef = useRef(null);
   const waveformCanvasRef = useRef(null);
   const mediaRecorderRef = useRef(null);
@@ -352,6 +361,7 @@ function ChatApp() {
     if (!user) return;
     fetchFollows();
     fetchFollowRequests();
+    fetchAllContactsMessages();
     const interval = setInterval(() => {
       fetchFollows();
       fetchFollowRequests();
@@ -389,12 +399,50 @@ function ChatApp() {
   }, [lastReadTimestamps]);
 
   useEffect(() => {
+    localStorage.setItem('lastSeenRequestCount', String(lastSeenRequestCount));
+  }, [lastSeenRequestCount]);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (notificationsRef.current && !notificationsRef.current.contains(e.target)) {
+        setShowNotifications(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const hasNewRequests = !showNotifications && followRequests.length > lastSeenRequestCount;
+
+  const openNotifications = () => {
+    setShowNotifications(prev => !prev);
+    if (!showNotifications) {
+      setLastSeenRequestCount(followRequests.length);
+    }
+  };
+
+  useEffect(() => {
     const handleNewMessage = () => {
       fetchFollows();
     };
     window.addEventListener('new_chat_message', handleNewMessage);
     return () => window.removeEventListener('new_chat_message', handleNewMessage);
   }, []);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && user) {
+        fetchFollows();
+        fetchFollowRequests();
+        fetchAllContactsMessages();
+        if (activeChat) {
+          fetchMessagesForChat(activeChat);
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [user, activeChat]);
 
   useEffect(() => {
     const handleFollowAccepted = (e) => {
@@ -448,8 +496,49 @@ function ChatApp() {
     try {
       const res = await api.get('follows/');
       setFollows(res.data);
+      return res.data;
     } catch (error) {
       console.error(error);
+      return [];
+    }
+  };
+
+  const fetchAllContactsMessages = async () => {
+    try {
+      const followsRes = await api.get('follows/');
+      const allFollows = followsRes.data;
+      const contacts = allFollows.reduce((acc, f) => {
+        const contact = f.follower.id === user?.user_id ? f.following : f.follower;
+        if (!acc.some(c => c.id === contact.id)) acc.push(contact);
+        return acc;
+      }, []);
+
+      const messagePromises = contacts.map(contact =>
+        api.get(`messages/?contact=${contact.id}`).then(res => ({
+          contactId: contact.id,
+          messages: res.data.map(msg => ({
+            ...msg,
+            sender_id: String(msg.sender_id),
+            receiver_id: String(msg.receiver_id),
+            message: msg.message || msg.content
+          }))
+        })).catch(() => ({ contactId: contact.id, messages: [] }))
+      );
+
+      const results = await Promise.all(messagePromises);
+      setMessages((prev) => {
+        let allMessages = [...prev];
+        results.forEach(({ contactId, messages: newMsgs }) => {
+          allMessages = allMessages.filter(m =>
+            !(String(m.sender_id).toLowerCase() === String(contactId).toLowerCase() ||
+              String(m.receiver_id).toLowerCase() === String(contactId).toLowerCase())
+          );
+          allMessages = [...allMessages, ...newMsgs];
+        });
+        return allMessages;
+      });
+    } catch (error) {
+      console.error('Failed to fetch all contacts messages:', error);
     }
   };
 
@@ -867,8 +956,6 @@ function ChatApp() {
     };
   }, []);
 
-  const userId = String(user?.user_id || user?.id || '').toLowerCase();
-
   const chatMessages = [...messages]
     .filter(
       (m) => (String(m.sender_id).toLowerCase() === userId && String(m.receiver_id).toLowerCase() === String(activeChat?.id).toLowerCase()) ||
@@ -944,13 +1031,78 @@ function ChatApp() {
             </div>
             <h1 className="text-lg font-bold text-light-800">WhatsApp Pro</h1>
           </div>
-          <button
-            onClick={() => navigate('/profile')}
-            className="btn-icon"
-            title="Profile"
-          >
-            <UserCircle size={18} />
-          </button>
+          <div className="flex items-center gap-1 relative" ref={notificationsRef}>
+            <button
+              onClick={openNotifications}
+              className="btn-icon relative"
+              title="Follow Requests"
+            >
+              <Bell size={18} />
+              {hasNewRequests && (
+                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-green-500 rounded-full border-2 border-white animate-pulse" />
+              )}
+            </button>
+            <button
+              onClick={() => navigate('/profile')}
+              className="btn-icon"
+              title={user?.username || 'Profile'}
+            >
+              <UserCircle size={18} />
+            </button>
+
+            {/* Notifications Dropdown */}
+            <div className={`absolute top-full right-0 mt-2 w-80 glass-panel-solid p-0 z-50 transition-all duration-300 ease-out ${
+              showNotifications
+                ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
+                : 'opacity-0 -translate-y-2 scale-95 pointer-events-none'
+            }`} style={{ boxShadow: '0 8px 32px rgba(31,38,135,0.15)' }}>
+              <div className="px-4 py-3 border-b border-white/20">
+                <div className="flex items-center gap-2">
+                  <Bell size={14} className="text-primary" />
+                  <span className="text-sm font-semibold text-light-800">Follow Requests</span>
+                  {followRequests.length > 0 && (
+                    <span className="badge badge-accent ml-auto">{followRequests.length}</span>
+                  )}
+                </div>
+              </div>
+              <div className="max-h-80 overflow-y-auto">
+                {followRequests.length === 0 ? (
+                  <div className="px-4 py-8 text-center">
+                    <Bell size={24} className="text-light-400 mx-auto mb-2" />
+                    <p className="text-sm text-light-400">No pending requests</p>
+                  </div>
+                ) : (
+                  <div className="p-2">
+                    {followRequests.map(req => (
+                      <div key={req.id} className="flex items-center justify-between p-2.5 rounded-xl hover:bg-white/30 transition-colors animate-fade-in">
+                        <div className="flex items-center gap-3">
+                          <UserAvatar user={req.requester} size="w-9 h-9" textSize="text-xs" isOnline={onlineUserIds.has(String(req.requester.id))} />
+                          <div>
+                            <div className="text-sm font-medium text-light-800">{req.requester.display_name || req.requester.username}</div>
+                            <div className="text-xs text-muted">wants to follow you</div>
+                          </div>
+                        </div>
+                        <div className="flex gap-1.5">
+                          <button
+                            onClick={() => handleAcceptRequest(req.id)}
+                            className="w-8 h-8 rounded-xl btn-accept flex items-center justify-center"
+                          >
+                            <Check size={14} />
+                          </button>
+                          <button
+                            onClick={() => handleCancelRequest(req.id)}
+                            className="w-8 h-8 rounded-xl btn-cancel flex items-center justify-center"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Search */}
@@ -1026,44 +1178,6 @@ function ChatApp() {
             })}
           </div>
         </div>
-
-        {/* Follow Requests */}
-        {followRequests.length > 0 && (
-          <div className="px-4 py-3">
-            <div className="flex items-center gap-2 mb-3">
-              <Bell size={14} className="text-primary" />
-              <span className="label-text">Pending Requests</span>
-              <span className="badge badge-accent ml-auto">{followRequests.length}</span>
-            </div>
-            <div className="space-y-2">
-              {followRequests.map(req => (
-                <div key={req.id} className="flex items-center justify-between p-3 rounded-2xl glass-panel-solid">
-                  <div className="flex items-center gap-3">
-                    <UserAvatar user={req.requester} size="w-9 h-9" textSize="text-xs" isOnline={onlineUserIds.has(String(req.requester.id))} />
-                    <div>
-                      <div className="text-sm font-medium text-light-800">{req.requester.display_name || req.requester.username}</div>
-                      <div className="text-xs text-muted">wants to follow you</div>
-                    </div>
-                  </div>
-                  <div className="flex gap-1.5">
-                    <button
-                      onClick={() => handleAcceptRequest(req.id)}
-                      className="w-9 h-9 rounded-xl btn-accept flex items-center justify-center"
-                    >
-                      <Check size={16} />
-                    </button>
-                    <button
-                      onClick={() => handleCancelRequest(req.id)}
-                      className="w-9 h-9 rounded-xl btn-cancel flex items-center justify-center"
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
 
         {/* Contacts */}
         <div className="flex-1 overflow-y-auto sidebar-scroll px-3 py-3">
@@ -1158,11 +1272,11 @@ function ChatApp() {
                 return (
                   <div
                     key={idx}
-                    className={`flex ${isMe ? 'justify-end' : 'justify-start'} chat-area-enter`}
+                    className={`flex w-full ${isMe ? 'justify-end' : 'justify-start'} chat-area-enter`}
                     style={{ animationDelay: `${Math.min(idx * 0.02, 0.3)}s` }}
                   >
                     <SwipeableMessage onSwipeReply={() => handleReplyToMessage(msg)}>
-                    <div className={`max-w-[75%] md:max-w-[65%] px-4 py-3 ${isMe ? 'msg-sent' : 'msg-received'} ${isNew ? (isMe ? 'msg-new-sent' : 'msg-new-received') : ''} ${isHighlighted ? 'msg-highlight' : ''}`}>
+                    <div className={`w-full px-4 py-3 ${isMe ? 'msg-sent' : 'msg-received'} ${isNew ? (isMe ? 'msg-new-sent' : 'msg-new-received') : ''} ${isHighlighted ? 'msg-highlight' : ''}`}>
                       {msg.is_deleted ? (
                         <div className="flex items-center gap-2 py-1">
                           <Trash2 size={14} className={isMe ? 'text-white/50' : 'text-light-400'} />

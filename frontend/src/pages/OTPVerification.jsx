@@ -2,12 +2,12 @@ import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../api';
 import toast from 'react-hot-toast';
-import { Mail, KeyRound, ArrowRight, ShieldCheck } from 'lucide-react';
+import { KeyRound, ArrowRight, ShieldCheck } from 'lucide-react';
 
 function OTPVerification() {
   const location = useLocation();
   const navigate = useNavigate();
-  const [email, setEmail] = useState(location.state?.email || '');
+  const [email] = useState(location.state?.email || '');
   const [otpCode, setOtpCode] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -41,28 +41,12 @@ function OTPVerification() {
             <ShieldCheck className="text-white" size={32} />
           </div>
           <h1 className="text-3xl font-bold text-light-800">Verify Your Account</h1>
-          <p className="text-muted text-sm mt-2">Enter the 6-digit code sent to your email</p>
+          <p className="text-muted text-sm mt-2">Enter the 6-digit verification code</p>
         </div>
 
         {/* Form Card */}
         <div className="glass-panel p-8">
           <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-            <div className="space-y-2">
-              <label className="label-text">Email</label>
-              <div className="relative">
-                <Mail size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-light-400" />
-                <input
-                  type="email"
-                  placeholder="you@example.com"
-                  className="glass-input w-full pl-11"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  readOnly={!!location.state?.email}
-                />
-              </div>
-            </div>
-
             <div className="space-y-2">
               <label className="label-text">Verification Code</label>
               <div className="relative">

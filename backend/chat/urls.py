@@ -3,7 +3,7 @@ from .views import (
     RegisterView, VerifyOTPView, FollowViewSet,
     FollowRequestViewSet, MessageViewSet, StoryViewSet,
     SearchUserView, CheckAvailabilityView,
-    ProfileView, ProfilePictureDeleteView
+    ProfileView, ProfilePictureDeleteView, DeleteAccountView
 )
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework.routers import DefaultRouter
@@ -23,5 +23,6 @@ urlpatterns = [
     path('check-availability/', CheckAvailabilityView.as_view(), name='check-availability'),
     path('profile/', ProfileView.as_view(), name='profile'),
     path('profile/picture/', ProfilePictureDeleteView.as_view(), name='profile-picture-delete'),
+    path('profile/delete/', DeleteAccountView.as_view(), name='delete-account'),
     path('', include(router.urls)),
 ]
